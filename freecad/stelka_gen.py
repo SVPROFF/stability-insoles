@@ -167,51 +167,115 @@ def top_height(y01, x, xc, half_w):
     return h
 
 
-# ── Построение тела: база + колонны верхней поверхности ────────────────
-doc = App.newDocument('Stelka')
+# ── Меш по сетке web-конфигуратора (точный паритет с браузерным STL) ───
+# Те же NU/NV и формулы, что buildMesh+meshToStl в JS: STL получается
+# математически идентичным превью, а колонны/OCC-булевы операции больше
+# не нужны (последовательный fuse в 0.21 занимал десятки минут).
+NU, NV = 96, 28
 
-# Основание: плита по контуру
-face_pts = [Vector(x, y, 0) for x, y in CONTOUR] + [Vector(CONTOUR[0][0], CONTOUR[0][1], 0)]
-base_wire = Part.makePolygon(face_pts)
-base_face = Part.Face(base_wire)
-solid = base_face.extrude(Vector(0, 0, BASE))  # базовая плита толщиной BASE
+# параметры типа — как buildMesh в JS
+half = 0.5 if ITYPE == 'half' else 0.0
 
-# Верхняя поверхность: добавляем материал колоннами по сетке (быстро и надёжно)
-GRID = 3.0  # мм
-y = Y_MIN
-while y < Y_MAX:
-    y01 = (y - Y_MIN) / H_TOTAL
-    if ITYPE == 'half' and y01 > 0.5:
-        y += GRID
+rows = []
+for iu in range(NU):
+    y01 = iu / (NU - 1)
+    if half and y01 > half:
         continue
+    y = Y_MIN + y01 * H_TOTAL
     r = xs_at(y)
-    if r:
-        xm, xl = r
-        half_w = max((xl - xm) / 2, 1.0)
-        x = xm
-        while x <= xl:
-            xc = (x - (xm + xl) / 2) / half_w
-            h = top_height(y01, x, xc, half_w)
-            if h > BASE + 0.05:
-                col = Part.makeBox(GRID * 1.02, GRID * 1.02, h - BASE,
-                                   Vector(x - GRID / 2, y - GRID / 2, BASE))
-                solid = solid.fuse(col)
-            x += GRID
-    y += GRID
+    if not r or len(r) < 2:
+        if rows:
+            rows.append(rows[-1])
+        continue
+    xm, xl = r
+    half_w = max((xl - xm) / 2, 1.0)
+    row = []
+    for iv in range(NV):
+        t = iv / (NV - 1)
+        x = xm + t * (xl - xm)
+        xc = (x - (xm + xl) / 2) / half_w
+        h = top_height(y01, x, xc, half_w)
+        if h < 0.3:
+            h = 0.3  # печатопригодный минимум, как в JS
+        row.append((x, y, h))
+    rows.append(row)
 
-# колонны 3x3 мм у края торчат за контур — срезаем всё вне призмы контура
-solid = solid.common(base_face.extrude(Vector(0, 0, 100)))
+# чистка дублей рядов — как cleanMesh в meshToStl
+clean = [rows[0]]
+for i in range(1, len(rows)):
+    diff = sum(math.hypot(rows[i][j][0] - rows[i - 1][j][0],
+                          rows[i][j][1] - rows[i - 1][j][1])
+               for j in range(min(len(rows[i]), len(rows[i - 1]))))
+    if diff > 0.01:
+        clean.append(rows[i])
+rows = clean
+NU = len(rows)
+NV = len(rows[0])
+if NU < 2 or NV < 2:
+    raise SystemExit('Сетка выродилась (NU=%d NV=%d) — проверьте design.json' % (NU, NV))
 
-# Разрез полустельки
+tris = []
+
+
+def _add_tri(p1, p2, p3):
+    ux, uy, uz = p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]
+    vx, vy, vz = p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]
+    if (uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 < 1e-8:
+        return
+    tris.append((p1, p2, p3))
+
+
+def _quad(p1, p2, p3, p4):
+    _add_tri(p1, p2, p3)
+    _add_tri(p1, p3, p4)
+
+
+def _g(pt):
+    return (pt[0], pt[1], 0.0)
+
+
+for iu in range(NU - 1):
+    for iv in range(NV - 1):
+        a, b = rows[iu][iv], rows[iu][iv + 1]
+        c, d = rows[iu + 1][iv + 1], rows[iu + 1][iv]
+        _quad(a, b, c, d)
+        if iv == 0:
+            _quad(_g(a), a, d, _g(d))
+        if iv == NV - 2:
+            _quad(_g(b), _g(c), c, b)
+        if iu == 0:
+            _quad(_g(a), _g(b), b, a)
+        if iu == NU - 2:
+            _quad(_g(d), d, c, _g(c))
+        _quad(_g(a), _g(d), _g(c), _g(b))
+
+# у левой стопы контур зеркален (MED=-1) — разворачиваем обход, как JS
+if MED == -1:
+    tris = [(c, b, a) for (a, b, c) in tris]
+
+doc = App.newDocument('Stelka')
+import Mesh
+mesh_obj = Mesh.Mesh([(Vector(a[0], a[1], a[2]), Vector(b[0], b[1], b[2]),
+                       Vector(c[0], c[1], c[2])) for (a, b, c) in tris])
+
+# Солид для STEP: из замкнутого меша
+solid = None
+try:
+    shp = Part.Shape()
+    shp.makeShapeFromMesh(mesh_obj.Topology, 0.1)
+    solid = Part.makeSolid(shp)
+except Exception as exc:  # без солида STEP пропускаем, STL остаётся точным
+    print('WARN: makeShapeFromMesh failed: %s' % exc)
+
 cut_frac = P.get('cutFrac')
-if cut_frac:
+if solid and cut_frac:
     y_cut = Y_MIN + H_TOTAL * cut_frac
     box = Part.makeBox(400, 200, 60, Vector(-200, y_cut, -10))
     solid = solid.cut(box)
 
-# Перфорация: сквозные вертикальные отверстия d=3 мм в переднем отделе или по всей длине
+# Перфорация: сквозные вертикальные отверстия d=3 мм
 PERF = P.get('perforation')
-if PERF in ('fore', 'all'):
+if solid and PERF in ('fore', 'all'):
     y0 = Y_MIN if PERF == 'all' else Y_MIN + H_TOTAL * 0.55
     y1 = Y_MAX - H_TOTAL * 0.02
     y = y0
@@ -222,17 +286,26 @@ if PERF in ('fore', 'all'):
             step = 6.0
             x = xm + step
             while x < xl - step / 2:
-                cyl = Part.makeCylinder(1.5, 100, Vector(x, y, -1))  # 100 мм — сквозь свод и гребень чашки
+                cyl = Part.makeCylinder(1.5, 100, Vector(x, y, -1))
                 solid = solid.cut(cyl)
                 x += step
         y += 6.0
 
-doc.addObject('Part::Feature', 'Stelka').Shape = solid
-doc.recompute()
-
 out_stl = os.path.join(DOC_DIR, 'stelka.stl')
 out_step = os.path.join(DOC_DIR, 'stelka.step')
-import Mesh
-Mesh.Mesh(solid.tessellate(0.3)).write(out_stl)
-solid.exportStep(out_step)
-print('OK: %s (%d граней) -> %s' % (out_stl, len(solid.Faces), out_step))
+
+if solid:
+    if cut_frac or PERF in ('fore', 'all'):
+        mesh_obj = Mesh.Mesh(solid.tessellate(0.3))  # STL отражает вырезы
+    mesh_obj.write(out_stl)
+    doc.addObject('Part::Feature', 'Stelka').Shape = solid
+    doc.recompute()
+    solid.exportStep(out_step)
+    bb = solid.BoundBox
+    print('OK: %s (%d граней) -> %s; solid vol=%.1f' % (
+        out_stl, len(solid.Faces), out_step, solid.Volume))
+else:
+    mesh_obj.write(out_stl)
+    vol = mesh_obj.Volume
+    print('OK: %s (%d треугольников, mesh vol=%.1f); STEP пропущен' % (
+        out_stl, len(tris), vol))
