@@ -127,7 +127,7 @@ details.tip[open] summary::before { content: '× '; }
         <h1>Базовый профиль</h1>
         <div class="sub">Шаг 1: Базовый профиль для понимания повседневного использования.</div>
       </div>
-      <div class="badge"><span class="n">Шаг 1</span> <span class="of">/ из 3</span></div>
+      <div class="badge"><span class="n">Шаг 1</span> <span class="of">/ из 3</span> <a href="#" id="resetForm" style="font-size:11px;color:#8896b2;margin-left:8px">начать заново</a></div>
     </div>
     <div class="secgrid">
       <div class="sec">
@@ -466,6 +466,7 @@ function drawS0() {
 }
 function check0() {
   document.getElementById('next0').disabled = !(state.act && state.archType && state.wear);
+  saveForm();
 }
 function drawS1() {
   cards('gMet', YESNO('Метатарзалгия', 'Боль под головками плюсен'),
@@ -474,12 +475,13 @@ function drawS1() {
     id => { state.heelP = id; drawS1(); check1(); }, id => state.heelP === id);
   cards('gArchPain', YESNO('Боль в своде', 'Усталость продольного свода'),
     id => { state.archP = id; drawS1(); check1(); }, id => state.archP === id);
-  cards('gPress', PRESS, id => { state.press = id; drawS1(); }, id => state.press === id);
+  cards('gPress', PRESS, id => { state.press = id; drawS1(); saveForm(); }, id => state.press === id);
   cards('gBack', YESNO('Боль в пояснице', 'После длительной нагрузки'),
     id => { state.back = id; drawS1(); check1(); }, id => state.back === id);
 }
 function check1() {
   document.getElementById('next1').disabled = !(state.met && state.heelP && state.archP && state.back);
+  saveForm();
 }
 
 // активность → enum qrs-1
@@ -869,8 +871,12 @@ function buildPins() {
   document.querySelectorAll('.pin input, .pin select').forEach(el =>
     el.addEventListener('input', () => {
       const v = el.type === 'number' ? +el.value : el.value;
-      lr[el.dataset.side][el.dataset.k] = v;
+      const side = el.dataset.side, k = el.dataset.k;
+      lr[side][k] = v;
+      manualVals[side][k] = v;   // ручная правка врача — переживает initLR
+      touched[side][k] = true;
       render3d();
+      saveForm();
     }));
 }
 function fillPins() {
@@ -1062,7 +1068,15 @@ function go(n) {
   if (nxt === 3) {
     // ре-инициализация только если ответы анкеты изменились с последнего входа
     const sig = JSON.stringify([state.act, state.sub, state.archType, state.wear, state.met, state.heelP, state.archP, state.back, state.press]);
-    if (sig !== go._sig) { initLR(); fillPins(); go._sig = sig; }
+    if (sig !== go._sig) {
+      initLR();
+      // ручные правки врача восстанавливаются поверх дефолтов (не сбрасываем молча)
+      for (const side of ['L', 'R'])
+        for (const k of Object.keys(manualVals[side]))
+          if (touched[side][k]) lr[side][k] = manualVals[side][k];
+      fillPins();
+      go._sig = sig;
+    }
     render3d();
   }
   for (let i = 0; i < 4; i++) {
@@ -1075,7 +1089,7 @@ document.getElementById('next2').addEventListener('click', () => go(3));
 document.getElementById('btnRefresh').addEventListener('click', render3d);
 document.getElementById('btnSave').addEventListener('click', downloadJson);
 ['selBase','selCut','footLen','footWid','side','hard','insoleType','perfSel','comf'].forEach(id =>
-  document.getElementById(id).addEventListener('input', render3d));
+  document.getElementById(id).addEventListener('input', () => { render3d(); saveForm(); }));
 
 // размер → длина стопы
 (() => {
@@ -1089,6 +1103,7 @@ document.getElementById('btnSave').addEventListener('click', downloadJson);
   sel.addEventListener('change', () => {
     document.getElementById('footLen').value = sizeToLen(+sel.value);
     render3d();
+    saveForm();
   });
 })();
 
@@ -1105,6 +1120,7 @@ function tpuRec() {
     '. <a href="#" id="tpuApply">применить</a>';
   document.getElementById('tpuApply').onclick = () => {
     document.getElementById('hard').value = tpuRec._h;
+    saveForm();
   };
 }
 ['tpuWeight', 'tpuCover'].forEach(id => {
@@ -1179,18 +1195,63 @@ function scanFoot(ctx, cv, out) {
   ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
   const lenMM = Math.round((maxY - minY) * mmPerPx);
   const widMM = Math.round((maxX - minX) * mmPerPx);
-  out.innerHTML = 'Длина <b>' + lenMM + ' мм</b>, ширина <b>' + widMM + ' мм</b> — <a href="#" id="measApply">подставить</a>';
+  const warn = sheetOk ? '' :
+    '<span style="color:#e04646">⚠ Лист A4 не найден — калибровка по всему кадру ненадёжна, мм приблизительные.</span><br>';
+  out.innerHTML = warn + 'Длина <b>' + lenMM + ' мм</b>, ширина <b>' + widMM + ' мм</b> — <a href="#" id="measApply">подставить</a>';
   document.getElementById('measApply').onclick = () => {
     document.getElementById('footLen').value = lenMM;
     document.getElementById('footWid').value = widMM;
     render3d();
+    saveForm();
   };
 }
+// ── Сохранение анкеты (localStorage) ─────────────────────────────────
+// Анкета, ручные правки пинов и поля шага 3 переживают F5 — врачу не нужно
+// заполнять всё заново посреди приёма. «Начать заново» сбрасывает хранилище.
+const SAVE_KEY = 'stabilityFormV1';
+const manualVals = { L: {}, R: {} };
+const touched = { L: {}, R: {} };
+
+function saveForm() {
+  try {
+    const dom = {};
+    for (const id of ['selBase', 'selCut', 'footLen', 'footWid', 'side', 'hard', 'insoleType', 'perfSel', 'comf'])
+      dom[id] = document.getElementById(id).value;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ state, lr, manualVals, touched, dom }));
+  } catch (e) { /* приватный режим / переполнение — работаем без сохранения */ }
+}
+
+function loadForm() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    if (!s || !s.state) return false;
+    Object.assign(state, s.state);
+    if (s.lr) { lr.L = Object.assign({}, s.lr.L); lr.R = Object.assign({}, s.lr.R); }
+    if (s.manualVals) { Object.assign(manualVals.L, s.manualVals.L); Object.assign(manualVals.R, s.manualVals.R); }
+    if (s.touched) { Object.assign(touched.L, s.touched.L); Object.assign(touched.R, s.touched.R); }
+    if (s.dom) for (const [id, v] of Object.entries(s.dom)) {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+document.getElementById('resetForm').addEventListener('click', e => {
+  e.preventDefault();
+  try { localStorage.removeItem(SAVE_KEY); } catch (err) {}
+  location.reload();
+});
+
+const restored = loadForm();
 drawS0();
 drawS1();
 buildPins();
-initLR();
+if (!restored) initLR();
 fillPins();
+saveForm();
 </script>
 </body>
 </html>
