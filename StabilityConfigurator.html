@@ -943,13 +943,15 @@ function meshToStl(mesh, side) {
   const quad = (p1, p2, p3, p4) => { addTri(p1, p2, p3); addTri(p1, p3, p4); };
   for (let iu = 0; iu < NU - 1; iu++)
     for (let iv = 0; iv < NV - 1; iv++) {
-      const a = P(cleanMesh[iu][iv]), b = P(cleanMesh[iu][iv + 1]), c = P(cleanMesh[iu + 1][iv + 1]), d = P(cleanMesh[iu + 1][iv]);
+      // сырые точки — чтобы дно (G) трансформировалось зеркалом ровно один раз
+      const ra = cleanMesh[iu][iv], rb = cleanMesh[iu][iv + 1], rc = cleanMesh[iu + 1][iv + 1], rd = cleanMesh[iu + 1][iv];
+      const a = P(ra), b = P(rb), c = P(rc), d = P(rd);
       quad(a, b, c, d);
-      if (iv === 0) quad(G(a), a, d, G(d));
-      if (iv === NV - 2) quad(G(b), G(c), c, b);
-      if (iu === 0) quad(G(a), G(b), b, a);
-      if (iu === NU - 2) quad(G(d), d, c, G(c));
-      quad(G(a), G(d), G(c), G(b));
+      if (iv === 0) quad(G(ra), a, d, G(rd));
+      if (iv === NV - 2) quad(G(rb), G(rc), c, b);
+      if (iu === 0) quad(G(ra), G(rb), b, a);
+      if (iu === NU - 2) quad(G(rd), d, c, G(rc));
+      quad(G(ra), G(rd), G(rc), G(rb));
     }
   if (mir === -1) for (const t of tris) t.reverse();
   return tris;
