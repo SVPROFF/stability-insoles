@@ -13,3 +13,6 @@ Desktop.ini
 # Локальные результаты пользователя
 design.json
 *.stl.tmp
+
+# Python
+__pycache__/
