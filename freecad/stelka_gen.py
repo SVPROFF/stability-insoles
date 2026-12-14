@@ -13,6 +13,7 @@ import math
 
 import FreeCAD as App
 import Part
+import Mesh
 from FreeCAD import Vector
 
 DOC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +21,10 @@ CANDIDATES = [
     os.path.join(DOC_DIR, 'design.json'),
     os.path.join(DOC_DIR, '..', 'design.json'),
 ]
-JSON_PATH = next(p for p in CANDIDATES if os.path.exists(p))
+JSON_PATH = next((p for p in CANDIDATES if os.path.exists(p)), None)
+if JSON_PATH is None:
+    raise SystemExit('design.json не найден: положите его рядом со скриптом '
+                     'или в корень проекта (%s)' % os.path.dirname(DOC_DIR))
 
 with open(JSON_PATH, 'r', encoding='utf-8') as f:
     D = json.load(f)
@@ -131,23 +135,24 @@ PO = ((P.get('postingVarusMM') or 0) + (P.get('postingValgusMM') or 0)
 SK = (P.get('forefootSkiveMedialMM') or 0) - (P.get('forefootSkiveLateralMM') or 0)
 
 ITYPE = P.get('insoleType', 'full')
-TSOFT = 0.55 if ITYPE == 'diabetic' else 0.7 if ITYPE == 'child' else 1.0
-THEEL = 1.25 if ITYPE == 'sport' else 1.0
+# Печатный движок (CLI) не масштабирует геометрию по типу стельки —
+# мягкость диабетической/детской достигается материалом (TPU 85A).
+# TSOFT/THEEL отсутствуют сознательно: паритет с печатью важнее.
 
 HEEL_Y = Y_MIN + 0.13 * H_TOTAL
 _heel_row = xs_at(HEEL_Y)
 HEEL_X = (_heel_row[0] + _heel_row[1]) / 2 if _heel_row else 0.0
 
 
-def top_height(y01, x, xc, half_w):
+def top_height(y01, x, xc):
     """Высота верхней поверхности; xc — нормировка по ширине ТЕКУЩЕЙ строки
-    контура (как buildMesh в JS), half_w — полуширина строки в мм."""
+    контура (как buildMesh в JS)."""
     h = BASE
     if AS < y01 < AE:
         h += ARCH['heightMM'] * ARCH_SCALE * math.sin(math.pi * (y01 - AS) / (AE - AS))
     # чашка пятки: гауссово кольцо радиусом rimRadiusMM от центра пятки
     r = math.hypot(x - HEEL_X, (Y_MIN + y01 * H_TOTAL) - HEEL_Y)
-    h += CUP_SCALE * CUP * THEEL * TSOFT * math.exp(-(((r - RIM_R) / RIM_S) ** 2))
+    h += CUP_SCALE * CUP * math.exp(-(((r - RIM_R) / RIM_S) ** 2))
     # скосы края: вычитание у кромки (семантика печатного движка)
     h -= RAMP_SCALE * (ER_MED if xc * MED < 0 else ER_LAT) * (abs(xc) ** 3)
     xm = max(0.0, -(xc * MED))  # >0 на медиальной половине
@@ -157,7 +162,7 @@ def top_height(y01, x, xc, half_w):
         h += abs(SK) * xm * 0.6
     if MET['present']:
         ym = MET['positionFrac']
-        rm = MET['radiusMM'] / LEN
+        rm = MET['radiusMM'] / (Y_MAX - Y_MIN)  # к фактической длине сплайна — как в JS
         if abs(y01 - ym) < rm and xc * MED < 0:
             h += MET['thicknessMM'] * math.cos(math.pi * (y01 - ym) / (2 * rm)) ** 2
     # клин — та же равномерная синус-шторка по своду, что в JS (topHeightMM)
@@ -194,7 +199,7 @@ for iu in range(NU):
         t = iv / (NV - 1)
         x = xm + t * (xl - xm)
         xc = (x - (xm + xl) / 2) / half_w
-        h = top_height(y01, x, xc, half_w)
+            h = top_height(y01, x, xc)
         if h < 0.3:
             h = 0.3  # печатопригодный минимум, как в JS
         row.append((x, y, h))
@@ -300,11 +305,15 @@ if solid:
     mesh_obj.write(out_stl)
     doc.addObject('Part::Feature', 'Stelka').Shape = solid
     doc.recompute()
-    solid.exportStep(out_step)
-    bb = solid.BoundBox
-    print('OK: %s (%d граней) -> %s; solid vol=%.1f' % (
-        out_stl, len(solid.Faces), out_step, solid.Volume))
+    try:
+        solid.exportStep(out_step)
+        print('OK: %s (%d граней) -> %s; solid vol=%.1f' % (
+            out_stl, len(solid.Faces), out_step, solid.Volume))
+    except Exception as exc:
+        print('OK: %s записан; STEP не удался: %s' % (out_stl, exc))
 else:
+    if cut_frac or PERF in ('fore', 'all'):
+        print('WARN: солид не построен — разрез/перфорация в STL не отражены')
     mesh_obj.write(out_stl)
     vol = mesh_obj.Volume
     print('OK: %s (%d треугольников, mesh vol=%.1f); STEP пропущен' % (

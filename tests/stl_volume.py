@@ -3,8 +3,8 @@
 
 Использование:
   python tests/stl_volume.py <file.stl>              — напечатать объём/bbox
-  python tests/golden_geometry.py --record           — записать эталоны (CLI-оракул)
-  python tests/golden_geometry.py                    — проверить эталоны
+  python tests/stl_volume.py --record                — записать эталоны (CLI-оракул)
+  python tests/stl_volume.py                         — проверить эталоны
 
 Оракул — InsoleForge.Cli.exe export-stl: он определяет печатную геометрию.
 """
@@ -23,20 +23,25 @@ GOLDENS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "goldens.json
 
 
 def read_stl(path):
-    """Бинарный STL -> список треугольников [(p1,p2,p3)], p=(x,y,z)."""
+    """Бинарный STL -> список треугольников [(p1,p2,p3)], p=(x,y,z).
+
+    Бинарность определяется надёжно: у валидного бинарного STL длина равна
+    84 + 50*n (заголовки многих экспортёров начинаются с 'solid facet...').
+    """
     with open(path, "rb") as f:
         data = f.read()
-    if data[:5].lower() == b"solid" and b"facet" in data[:512]:
-        raise ValueError("ASCII STL не поддерживается харнессом")
-    n = struct.unpack_from("<I", data, 80)[0]
-    tris = []
-    off = 84
-    for _ in range(n):
-        vals = struct.unpack_from("<12fH", data, off)
-        off += 50
-        p = [tuple(vals[3 + 3 * i:6 + 3 * i]) for i in range(3)]
-        tris.append(tuple(p))
-    return tris
+    if len(data) >= 84:
+        n = struct.unpack_from("<I", data, 80)[0]
+        if len(data) == 84 + 50 * n:
+            tris = []
+            off = 84
+            for _ in range(n):
+                vals = struct.unpack_from("<12fH", data, off)
+                off += 50
+                p = [tuple(vals[3 + 3 * i:6 + 3 * i]) for i in range(3)]
+                tris.append(tuple(p))
+            return tris
+    raise ValueError("не бинарный STL (или файл повреждён): %s" % path)
 
 
 def volume(tris):
@@ -56,7 +61,8 @@ def bbox(tris):
 
 def cli_stl(design_path, out_path):
     r = subprocess.run([CLI, "export-stl", design_path, out_path],
-                       capture_output=True, text=True, cwd=ROOT)
+                       capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", cwd=ROOT)
     if r.returncode != 0:
         raise RuntimeError(f"CLI export-stl failed: {r.stdout} {r.stderr}")
     return out_path

@@ -597,7 +597,7 @@ function footSpline(tv) {
   // «Расширение» — симметрично: медианный край наружу -widen/2, латеральный +widen/2
   const raw = catmull(CONTROLS.map(([x, y]) => [x * kx * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2, y * ky * tv.scale]));
   const cut = parseFloat(document.getElementById('selCut').value);
-  return contourInset(raw, isFinite(cut) ? cut : 1);
+  return contourInset(raw, isFinite(cut) ? cut : 0);
 }
 function catmull(pts, seg = 14) {
   const P = i => pts[(i + pts.length) % pts.length];
@@ -678,8 +678,9 @@ function contourXs(spline, y) {
 
 function buildMesh(p, spline, NU = 44, NV = 10) {
   const half = p.type === 'half' ? 0.5 : 0;
-  const tsoft = p.type === 'diabetic' ? 0.55 : p.type === 'child' ? 0.7 : 1;
-  const theel = p.type === 'sport' ? 1.25 : 1;
+  // Печатный движок (CLI) не масштабирует геометрию по типу стельки — мягкость
+  // диабетической/детской достигается материалом (TPU 85A), см. ПАМЯТКУ.
+  // tsoft/theel удалены из геометрии, чтобы превью совпадало с печатью.
   const ys = spline.map(pt => pt[1]);
   const yMin = Math.min(...ys), yMax = Math.max(...ys);
   // центр пятки: y01=0.13 (бывший пик гауссианы чашки), x — центр строки контура на этой высоте
@@ -699,18 +700,19 @@ function buildMesh(p, spline, NU = 44, NV = 10) {
       const t = iv / (NV - 1);
       const x = xMin + t * (xMax - xMin);
       const xc = (x - (xMin + xMax) / 2) / Math.max((xMax - xMin) / 2, 1);
-      let h = topHeightMM(y01, p) * tsoft;
+      let h = topHeightMM(y01, p);
       // чашка пятки: гауссово кольцо радиусом rimRadiusMM от центра пятки (та же модель, что у CLI)
       const rHeel = Math.hypot(x - heelX, y - heelY);
-      h += PARITY.cupScale * p.heel * theel * tsoft *
+      h += PARITY.cupScale * p.heel *
            Math.exp(-Math.pow((rHeel - HEEL_CUP.rimRadiusMM) / HEEL_CUP.rimSigmaMM, 2));
       // скосы края: печатный движок ВЫЧИТАЕТ материал у кромки (зонд P6: −2304 мм³ на 2 мм)
       h -= PARITY.rampScale * (xc < 0 ? p.erM : p.erL) * Math.pow(Math.abs(xc), 3);
       if (p.po !== 0) h += Math.abs(p.po) * 0.5 * Math.max(0, -xc) * (y01 > p.as && y01 < p.ae ? 1 : 0.3);
       if (p.sk !== 0) h += Math.abs(p.sk) * Math.max(0, -xc) * 0.6;
       // метатарзальная подушка: мед. половина, cos²-бамп — та же формула, что в stelka_gen.py
+      // (радиус в мм к ФАКТИЧЕСКОЙ длине сплайна — корректен при инструменте «масштаб»)
       if (p.metPad && p.metT > 0) {
-        const ym = MET_PAD.positionFrac, rm = MET_PAD.radiusMM / p.len;
+        const ym = MET_PAD.positionFrac, rm = MET_PAD.radiusMM / (yMax - yMin);
         if (Math.abs(y01 - ym) < rm && xc < 0)
           h += p.metT * Math.pow(Math.cos(Math.PI * (y01 - ym) / (2 * rm)), 2);
       }
@@ -947,12 +949,13 @@ function buildDesign() {
       hardnessHint: p.hardness,
       insoleType: p.type,
       perforation: p.perf,
-      rulesVersion: 'qrs-1',      wedge: wedgeH > 0 ? {
+      rulesVersion: 'qrs-1',
+      wedge: wedgeH > 0 ? {
         medialHeightMM: wedgeH,
         lengthStartMM: +(len * 0.55).toFixed(1),
         lengthEndMM: +(len * 0.85).toFixed(1),
       } : null,
-      cutFrac: tv.cut > 0 ? tv.cut : null,
+      cutFrac: tv.cut > 0 ? tv.cut : (p.type === 'half' ? 0.5 : null),
     },
     ruleSet: 'Questionnaire',
   };
@@ -1219,34 +1222,38 @@ function scanFoot(ctx, cv, out) {
 // Анкета, ручные правки пинов и поля шага 3 переживают F5 — врачу не нужно
 // заполнять всё заново посреди приёма. «Начать заново» сбрасывает хранилище.
 const SAVE_KEY = 'stabilityFormV1';
+const SAVE_DOM_IDS = ['selBase', 'selCut', 'footLen', 'footWid', 'side', 'hard',
+  'insoleType', 'perfSel', 'comf', 'selSize', 'toolScale', 'toolWiden', 'toolCut'];
 const manualVals = { L: {}, R: {} };
 const touched = { L: {}, R: {} };
 
 function saveForm() {
   try {
     const dom = {};
-    for (const id of ['selBase', 'selCut', 'footLen', 'footWid', 'side', 'hard', 'insoleType', 'perfSel', 'comf'])
-      dom[id] = document.getElementById(id).value;
+    for (const id of SAVE_DOM_IDS) {
+      const el = document.getElementById(id);
+      if (el) dom[id] = el.value;
+    }
     localStorage.setItem(SAVE_KEY, JSON.stringify({ state, lr, manualVals, touched, dom }));
   } catch (e) { /* приватный режим / переполнение — работаем без сохранения */ }
 }
 
 function loadForm() {
+  // возвращает сохранённый lr (для оверлея поверх свежих дефолтов) или null
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
+    if (!raw) return null;
     const s = JSON.parse(raw);
-    if (!s || !s.state) return false;
+    if (!s || !s.state) return null;
     Object.assign(state, s.state);
-    if (s.lr) { lr.L = Object.assign({}, s.lr.L); lr.R = Object.assign({}, s.lr.R); }
     if (s.manualVals) { Object.assign(manualVals.L, s.manualVals.L); Object.assign(manualVals.R, s.manualVals.R); }
     if (s.touched) { Object.assign(touched.L, s.touched.L); Object.assign(touched.R, s.touched.R); }
     if (s.dom) for (const [id, v] of Object.entries(s.dom)) {
       const el = document.getElementById(id);
       if (el) el.value = v;
     }
-    return true;
-  } catch (e) { return false; }
+    return s.lr || null;
+  } catch (e) { return null; }
 }
 
 document.getElementById('resetForm').addEventListener('click', e => {
@@ -1255,12 +1262,19 @@ document.getElementById('resetForm').addEventListener('click', e => {
   location.reload();
 });
 
-const restored = loadForm();
+const savedLr = loadForm();
 drawS0();
 drawS1();
 buildPins();
-if (!restored) initLR();
+initLR(); // дефолты по восстановленной анкете…
+if (savedLr) {
+  // …затем оверлей сохранённых значений (устойчиво к новым ключам пинов)
+  Object.assign(lr.L, savedLr.L || {});
+  Object.assign(lr.R, savedLr.R || {});
+}
 fillPins();
+check0();
+check1();
 saveForm();
 </script>
 </body>
