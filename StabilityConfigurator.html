@@ -555,6 +555,7 @@ function paramsForSide(side) {
     sk: (v.skM || 0) - (v.skL || 0),
     erM: v.erM || 0, erL: v.erL || 0,
     metPad: v.met !== 'N',
+    metT: v.met === '20' ? 2.5 : 3.0,
     len: +document.getElementById('footLen').value || 265,
     wid: +document.getElementById('footWid').value || 100,
     hardness: comfHard(document.getElementById('hard').value || HARD[act]),
@@ -605,6 +606,8 @@ function catmull(pts, seg = 14) {
   }
   return out;
 }
+// Метатарзальная подушка — общие константы геометрии и design.json (metPad).
+const MET_PAD = { radiusMM: 12.0, positionFrac: 0.63 };
 // Профиль высоты (мм) вдоль стопы: база + купол свода + чашка пятки + клин.
 function topHeightMM(y01, p) {
   const base = p.base;
@@ -658,6 +661,12 @@ function buildMesh(p, spline, NU = 44, NV = 10) {
       h += (xc < 0 ? p.erM : p.erL) * Math.pow(Math.abs(xc), 3); // xc<0 — медиальный край (каноническая правая, L зеркалится позже)
       if (p.po !== 0) h += Math.abs(p.po) * 0.5 * Math.max(0, -xc) * (y01 > p.as && y01 < p.ae ? 1 : 0.3);
       if (p.sk !== 0) h += Math.abs(p.sk) * Math.max(0, -xc) * 0.6;
+      // метатарзальная подушка: мед. половина, cos²-бамп — та же формула, что в stelka_gen.py
+      if (p.metPad && p.metT > 0) {
+        const ym = MET_PAD.positionFrac, rm = MET_PAD.radiusMM / p.len;
+        if (Math.abs(y01 - ym) < rm && xc < 0)
+          h += p.metT * Math.pow(Math.cos(Math.PI * (y01 - ym) / (2 * rm)), 2);
+      }
       rowPts.push({ x, y, h });
     }
     mesh.push(rowPts);
@@ -870,7 +879,7 @@ function buildDesign() {
       baseThicknessMM: p.base,
       arch: { heightMM: v.arch, startFrac: +Math.min((v.as ?? 35) / 100, 0.55).toFixed(2), endFrac: +Math.min((v.as ?? 35) / 100 + 0.35, 0.9).toFixed(2), medialOffsetMM: +(wid * 0.15).toFixed(2) },
       heelCup: { depthMM: v.heel, rimRadiusMM: 22.0, rimSigmaMM: 8.0 },
-      metPad: { present: v.met !== 'N', radiusMM: 12.0, thicknessMM: v.met === '20' ? 2.5 : 3.0, positionFrac: 0.63 },
+      metPad: { present: v.met !== 'N', radiusMM: MET_PAD.radiusMM, thicknessMM: v.met === '20' ? 2.5 : 3.0, positionFrac: MET_PAD.positionFrac },
       edgeRampMM: Math.max(v.erM || 0, v.erL || 0), // легаси (макс. из сторон), для старых потребителей
       edgeRampMedialMM: +(v.erM || 0).toFixed(2),
       edgeRampLateralMM: +(v.erL || 0).toFixed(2),
