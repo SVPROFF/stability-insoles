@@ -13,3 +13,10 @@ Desktop.ini
 # Локальные результаты пользователя
 design.json
 *.stl.tmp
+
+# Python
+__pycache__/
+
+# Артефакты FreeCAD-генератора
+freecad/stelka.stl
+freecad/stelka.step

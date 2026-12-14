@@ -127,7 +127,7 @@ details.tip[open] summary::before { content: '× '; }
         <h1>Базовый профиль</h1>
         <div class="sub">Шаг 1: Базовый профиль для понимания повседневного использования.</div>
       </div>
-      <div class="badge"><span class="n">Шаг 1</span> <span class="of">/ из 3</span></div>
+      <div class="badge"><span class="n">Шаг 1</span> <span class="of">/ из 3</span> <a href="#" id="resetForm" style="font-size:11px;color:#8896b2;margin-left:8px">начать заново</a></div>
     </div>
     <div class="secgrid">
       <div class="sec">
@@ -466,6 +466,7 @@ function drawS0() {
 }
 function check0() {
   document.getElementById('next0').disabled = !(state.act && state.archType && state.wear);
+  saveForm();
 }
 function drawS1() {
   cards('gMet', YESNO('Метатарзалгия', 'Боль под головками плюсен'),
@@ -474,12 +475,13 @@ function drawS1() {
     id => { state.heelP = id; drawS1(); check1(); }, id => state.heelP === id);
   cards('gArchPain', YESNO('Боль в своде', 'Усталость продольного свода'),
     id => { state.archP = id; drawS1(); check1(); }, id => state.archP === id);
-  cards('gPress', PRESS, id => { state.press = id; drawS1(); }, id => state.press === id);
+  cards('gPress', PRESS, id => { state.press = id; drawS1(); saveForm(); }, id => state.press === id);
   cards('gBack', YESNO('Боль в пояснице', 'После длительной нагрузки'),
     id => { state.back = id; drawS1(); check1(); }, id => state.back === id);
 }
 function check1() {
   document.getElementById('next1').disabled = !(state.met && state.heelP && state.archP && state.back);
+  saveForm();
 }
 
 // активность → enum qrs-1
@@ -529,7 +531,7 @@ function initLR() {
 const LABELS = {
   skM: ['Варусный клин', 'mm'], skL: ['Вальгусный клин', 'mm'],
   arch: ['Высота свода', 'mm'], as: ['Длина свода', '%'],
-  erM: ['Мед. бортик', 'mm'], erL: ['Лат. бортик', 'mm'],
+  erM: ['Мед. скос края', 'mm'], erL: ['Лат. скос края', 'mm'],
   heel: ['Глубина чашки', 'mm'], lift: ['Подъём пятки', 'mm'],
   poV: ['Варусный клин', 'mm'], poW: ['Вальгусный клин', 'mm'],
   hsL: ['Лат. скос пятки', 'mm'], hsM: ['Мед. скос пятки', 'mm'],
@@ -547,16 +549,19 @@ function comfHard(h) {
 function paramsForSide(side) {
   const v = lr[side];
   const act = activityEnum();
+  const sb = document.getElementById('selBase');
+  const dims = footDims();
   return {
-    base: +document.getElementById('selBase').value,
+    base: sb ? +sb.value : 3,
     arch: v.arch, heel: v.heel,
     as: Math.min((v.as ?? 35) / 100, 0.55), ae: Math.min((v.as ?? 35) / 100 + 0.35, 0.9),
     po: (v.poV || 0) + (v.poW || 0) + (v.lift || 0) * 0.5 + (v.hsM || 0) - (v.hsL || 0),
     sk: (v.skM || 0) - (v.skL || 0),
     erM: v.erM || 0, erL: v.erL || 0,
     metPad: v.met !== 'N',
-    len: +document.getElementById('footLen').value || 265,
-    wid: +document.getElementById('footWid').value || 100,
+    metT: v.met === '20' ? 2.5 : 3.0,
+    len: dims.len,
+    wid: dims.wid,
     hardness: comfHard(document.getElementById('hard').value || HARD[act]),
     type: document.getElementById('insoleType') ? document.getElementById('insoleType').value : 'full',
     perf: document.getElementById('perfSel') ? document.getElementById('perfSel').value : 'none',
@@ -576,13 +581,23 @@ const CONTROLS = [
   [51, 218], [48, 195], [44, 170], [40, 145], [37, 115], [35, 85],
   [33, 60], [30, 38], [22, 20], [12, 8]
 ];
+// Размеры стопы из формы с защитой от ручного ввода вне диапазона
+function footDims() {
+  const clamp = (v, lo, hi, dflt) => { v = +v; return isFinite(v) ? Math.min(Math.max(v, lo), hi) : dflt; };
+  return {
+    len: clamp(document.getElementById('footLen').value, 150, 340, 265),
+    wid: clamp(document.getElementById('footWid').value, 60, 140, 100),
+  };
+}
+
 // Базовый контур 265x100 мм -> сплайн под реальные len/wid стопы + инструмент «масштаб/расширение».
 function footSpline(tv) {
-  const len = +document.getElementById('footLen').value || 265;
-  const wid = +document.getElementById('footWid').value || 100;
+  const { len, wid } = footDims();
   const ky = len / 265, kx = wid / 100;
   // «Расширение» — симметрично: медианный край наружу -widen/2, латеральный +widen/2
-  return catmull(CONTROLS.map(([x, y]) => [x * kx * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2, y * ky * tv.scale]));
+  const raw = catmull(CONTROLS.map(([x, y]) => [x * kx * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2, y * ky * tv.scale]));
+  const cut = parseFloat(document.getElementById('selCut').value);
+  return contourInset(raw, isFinite(cut) ? cut : 0);
 }
 function catmull(pts, seg = 14) {
   const P = i => pts[(i + pts.length) % pts.length];
@@ -605,18 +620,45 @@ function catmull(pts, seg = 14) {
   }
   return out;
 }
-// Профиль высоты (мм) вдоль стопы: база + купол свода + чашка пятки + клин.
+// Метатарзальная подушка — общие константы геометрии и design.json (metPad).
+const MET_PAD = { radiusMM: 12.0, positionFrac: 0.63 };
+// Чашка пятки — общие константы геометрии и design.json (heelCup).
+const HEEL_CUP = { rimRadiusMM: 22.0, rimSigmaMM: 8.0 };
+// Калибровка паритета с печатным движком (InsoleForge.Cli — оракул, tests/probe_cli.py, 2026-12-14).
+// Чёрный ящик: масштабы = отношение объёма терма в CLI к объёму того же терма в web
+// (зонды P0–P8 на калибровочной пятке 265×100): arch 20076/13877, cup 6232/10857, ramp 2304/8462.
+const PARITY = { archScale: 1.4467, cupScale: 0.574, rampScale: 0.2723 };
+
+// «Выемка подошвы» (selCut) — инсет контура внутрь на selCut мм; design.json хранит
+// contourOffsetMM = -selCut, печатный движок применяет тот же inset (зонд P7: ±2391 мм³/мм).
+function contourInset(spline, insetMM) {
+  if (!insetMM) return spline;
+  let cx = 0, cy = 0;
+  for (const pt of spline) { cx += pt[0]; cy += pt[1]; }
+  cx /= spline.length; cy /= spline.length;
+  const n = spline.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = spline[(i + n - 1) % n], b = spline[(i + 1) % n];
+    const tx = b[0] - a[0], ty = b[1] - a[1];
+    const tl = Math.hypot(tx, ty) || 1e-6;
+    let nx = -ty / tl, ny = tx / tl;
+    if (nx * (cx - spline[i][0]) + ny * (cy - spline[i][1]) < 0) { nx = -nx; ny = -ny; }
+    out.push([spline[i][0] + nx * insetMM, spline[i][1] + ny * insetMM]);
+  }
+  return out;
+}
+// Профиль высоты (мм) вдоль стопы: база + купол свода + клин.
+// Чашка пятки — кольцо вокруг центра пятки (см. buildMesh), амплитуда калибрована PARITY.cupScale.
 function topHeightMM(y01, p) {
   const base = p.base;
   const a0 = p.as, a1 = p.ae;
   let arch = 0;
-  if (y01 > a0 && y01 < a1) arch = p.arch * Math.sin(Math.PI * (y01 - a0) / (a1 - a0));
-  const cup = p.heel * Math.exp(-Math.pow((y01 - 0.13) / 0.11, 2));
+  if (y01 > a0 && y01 < a1) arch = p.arch * PARITY.archScale * Math.sin(Math.PI * (y01 - a0) / (a1 - a0));
   const wedge = (p.po !== 0 || p.sk !== 0)
     ? (Math.abs(p.po) + Math.abs(p.sk)) * 0.5 *
       Math.sin(Math.PI * Math.min(Math.max((y01 - a0) / (a1 - a0), 0), 1))
     : 0;
-  return base + arch + cup + wedge;
+  return base + arch + wedge;
 }
 
 // ── 3D-превью ─────────────────────────────────────────────────────────
@@ -636,10 +678,15 @@ function contourXs(spline, y) {
 
 function buildMesh(p, spline, NU = 44, NV = 10) {
   const half = p.type === 'half' ? 0.5 : 0;
-  const tsoft = p.type === 'diabetic' ? 0.55 : p.type === 'child' ? 0.7 : 1;
-  const theel = p.type === 'sport' ? 1.25 : 1;
+  // Печатный движок (CLI) не масштабирует геометрию по типу стельки — мягкость
+  // диабетической/детской достигается материалом (TPU 85A), см. ПАМЯТКУ.
+  // tsoft/theel удалены из геометрии, чтобы превью совпадало с печатью.
   const ys = spline.map(pt => pt[1]);
   const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  // центр пятки: y01=0.13 (бывший пик гауссианы чашки), x — центр строки контура на этой высоте
+  const heelY = yMin + 0.13 * (yMax - yMin);
+  const heelXs = contourXs(spline, heelY);
+  const heelX = heelXs.length >= 2 ? (Math.min(...heelXs) + Math.max(...heelXs)) / 2 : 0;
   const mesh = [];
   for (let iu = 0; iu < NU; iu++) {
     const y01 = iu / (NU - 1);
@@ -653,11 +700,23 @@ function buildMesh(p, spline, NU = 44, NV = 10) {
       const t = iv / (NV - 1);
       const x = xMin + t * (xMax - xMin);
       const xc = (x - (xMin + xMax) / 2) / Math.max((xMax - xMin) / 2, 1);
-      let h = topHeightMM(y01, p) * tsoft;
-      h += p.heel * theel * Math.pow(Math.abs(xc), 2.2) * (y01 < 0.3 ? 1 : 0.25) * tsoft;
-      h += (xc < 0 ? p.erM : p.erL) * Math.pow(Math.abs(xc), 3); // xc<0 — медиальный край (каноническая правая, L зеркалится позже)
+      let h = topHeightMM(y01, p);
+      // чашка пятки: гауссово кольцо радиусом rimRadiusMM от центра пятки (та же модель, что у CLI)
+      const rHeel = Math.hypot(x - heelX, y - heelY);
+      h += PARITY.cupScale * p.heel *
+           Math.exp(-Math.pow((rHeel - HEEL_CUP.rimRadiusMM) / HEEL_CUP.rimSigmaMM, 2));
+      // скосы края: печатный движок ВЫЧИТАЕТ материал у кромки (зонд P6: −2304 мм³ на 2 мм)
+      h -= PARITY.rampScale * (xc < 0 ? p.erM : p.erL) * Math.pow(Math.abs(xc), 3);
       if (p.po !== 0) h += Math.abs(p.po) * 0.5 * Math.max(0, -xc) * (y01 > p.as && y01 < p.ae ? 1 : 0.3);
       if (p.sk !== 0) h += Math.abs(p.sk) * Math.max(0, -xc) * 0.6;
+      // метатарзальная подушка: мед. половина, cos²-бамп — та же формула, что в stelka_gen.py
+      // (радиус в мм к ФАКТИЧЕСКОЙ длине сплайна — корректен при инструменте «масштаб»)
+      if (p.metPad && p.metT > 0) {
+        const ym = MET_PAD.positionFrac, rm = MET_PAD.radiusMM / (yMax - yMin);
+        if (Math.abs(y01 - ym) < rm && xc < 0)
+          h += p.metT * Math.pow(Math.cos(Math.PI * (y01 - ym) / (2 * rm)), 2);
+      }
+      if (h < 0.3) h = 0.3; // печатопригодный минимум толщины
       rowPts.push({ x, y, h });
     }
     mesh.push(rowPts);
@@ -824,8 +883,12 @@ function buildPins() {
   document.querySelectorAll('.pin input, .pin select').forEach(el =>
     el.addEventListener('input', () => {
       const v = el.type === 'number' ? +el.value : el.value;
-      lr[el.dataset.side][el.dataset.k] = v;
+      const side = el.dataset.side, k = el.dataset.k;
+      lr[side][k] = v;
+      manualVals[side][k] = v;   // ручная правка врача — переживает initLR
+      touched[side][k] = true;
       render3d();
+      saveForm();
     }));
 }
 function fillPins() {
@@ -854,7 +917,7 @@ function buildDesign() {
   if (state.met === 'yes') pains.push('Metatarsal');
   if (state.heelP === 'yes') pains.push('Heel');
   if (state.archP === 'yes') pains.push('Arch');
-  // клин = суммарная медиальная высота, которую реально рисует превью (po/sk), а не сумма модулей
+  // клин: медиальная высота = |po|+|sk| — CLI/FreeCAD применяют её как синус-шторку по своду
   const wedgeH = +(Math.abs(p.po) + Math.abs(p.sk)).toFixed(2);
   return {
     foot: { side: document.getElementById('side').value, lengthMM: len, widthMM: wid, contourControlPoints: controls },
@@ -865,12 +928,13 @@ function buildDesign() {
       hardness: comfHard(document.getElementById('hard').value || HARD[activityEnum()]),
     },
     metrics: null,
+    schemaVersion: 1,
     parameters: {
       contourOffsetMM: -+document.getElementById('selCut').value,
       baseThicknessMM: p.base,
       arch: { heightMM: v.arch, startFrac: +Math.min((v.as ?? 35) / 100, 0.55).toFixed(2), endFrac: +Math.min((v.as ?? 35) / 100 + 0.35, 0.9).toFixed(2), medialOffsetMM: +(wid * 0.15).toFixed(2) },
-      heelCup: { depthMM: v.heel, rimRadiusMM: 22.0, rimSigmaMM: 8.0 },
-      metPad: { present: v.met !== 'N', radiusMM: 12.0, thicknessMM: v.met === '20' ? 2.5 : 3.0, positionFrac: 0.63 },
+      heelCup: { depthMM: v.heel, rimRadiusMM: HEEL_CUP.rimRadiusMM, rimSigmaMM: HEEL_CUP.rimSigmaMM },
+      metPad: { present: v.met !== 'N', radiusMM: MET_PAD.radiusMM, thicknessMM: v.met === '20' ? 2.5 : 3.0, positionFrac: MET_PAD.positionFrac },
       edgeRampMM: Math.max(v.erM || 0, v.erL || 0), // легаси (макс. из сторон), для старых потребителей
       edgeRampMedialMM: +(v.erM || 0).toFixed(2),
       edgeRampLateralMM: +(v.erL || 0).toFixed(2),
@@ -891,7 +955,7 @@ function buildDesign() {
         lengthStartMM: +(len * 0.55).toFixed(1),
         lengthEndMM: +(len * 0.85).toFixed(1),
       } : null,
-      cutFrac: tv.cut > 0 ? tv.cut : null,
+      cutFrac: tv.cut > 0 ? tv.cut : (p.type === 'half' ? 0.5 : null),
     },
     ruleSet: 'Questionnaire',
   };
@@ -934,13 +998,15 @@ function meshToStl(mesh, side) {
   const quad = (p1, p2, p3, p4) => { addTri(p1, p2, p3); addTri(p1, p3, p4); };
   for (let iu = 0; iu < NU - 1; iu++)
     for (let iv = 0; iv < NV - 1; iv++) {
-      const a = P(cleanMesh[iu][iv]), b = P(cleanMesh[iu][iv + 1]), c = P(cleanMesh[iu + 1][iv + 1]), d = P(cleanMesh[iu + 1][iv]);
+      // сырые точки — чтобы дно (G) трансформировалось зеркалом ровно один раз
+      const ra = cleanMesh[iu][iv], rb = cleanMesh[iu][iv + 1], rc = cleanMesh[iu + 1][iv + 1], rd = cleanMesh[iu + 1][iv];
+      const a = P(ra), b = P(rb), c = P(rc), d = P(rd);
       quad(a, b, c, d);
-      if (iv === 0) quad(G(a), a, d, G(d));
-      if (iv === NV - 2) quad(G(b), G(c), c, b);
-      if (iu === 0) quad(G(a), G(b), b, a);
-      if (iu === NU - 2) quad(G(d), d, c, G(c));
-      quad(G(a), G(d), G(c), G(b));
+      if (iv === 0) quad(G(ra), a, d, G(rd));
+      if (iv === NV - 2) quad(G(rb), G(rc), c, b);
+      if (iu === 0) quad(G(ra), G(rb), b, a);
+      if (iu === NU - 2) quad(G(rd), d, c, G(rc));
+      quad(G(ra), G(rd), G(rc), G(rb));
     }
   if (mir === -1) for (const t of tris) t.reverse();
   return tris;
@@ -1015,7 +1081,15 @@ function go(n) {
   if (nxt === 3) {
     // ре-инициализация только если ответы анкеты изменились с последнего входа
     const sig = JSON.stringify([state.act, state.sub, state.archType, state.wear, state.met, state.heelP, state.archP, state.back, state.press]);
-    if (sig !== go._sig) { initLR(); fillPins(); go._sig = sig; }
+    if (sig !== go._sig) {
+      initLR();
+      // ручные правки врача восстанавливаются поверх дефолтов (не сбрасываем молча)
+      for (const side of ['L', 'R'])
+        for (const k of Object.keys(manualVals[side]))
+          if (touched[side][k]) lr[side][k] = manualVals[side][k];
+      fillPins();
+      go._sig = sig;
+    }
     render3d();
   }
   for (let i = 0; i < 4; i++) {
@@ -1028,7 +1102,7 @@ document.getElementById('next2').addEventListener('click', () => go(3));
 document.getElementById('btnRefresh').addEventListener('click', render3d);
 document.getElementById('btnSave').addEventListener('click', downloadJson);
 ['selBase','selCut','footLen','footWid','side','hard','insoleType','perfSel','comf'].forEach(id =>
-  document.getElementById(id).addEventListener('input', render3d));
+  document.getElementById(id).addEventListener('input', () => { render3d(); saveForm(); }));
 
 // размер → длина стопы
 (() => {
@@ -1042,6 +1116,7 @@ document.getElementById('btnSave').addEventListener('click', downloadJson);
   sel.addEventListener('change', () => {
     document.getElementById('footLen').value = sizeToLen(+sel.value);
     render3d();
+    saveForm();
   });
 })();
 
@@ -1058,6 +1133,7 @@ function tpuRec() {
     '. <a href="#" id="tpuApply">применить</a>';
   document.getElementById('tpuApply').onclick = () => {
     document.getElementById('hard').value = tpuRec._h;
+    saveForm();
   };
 }
 ['tpuWeight', 'tpuCover'].forEach(id => {
@@ -1132,18 +1208,74 @@ function scanFoot(ctx, cv, out) {
   ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
   const lenMM = Math.round((maxY - minY) * mmPerPx);
   const widMM = Math.round((maxX - minX) * mmPerPx);
-  out.innerHTML = 'Длина <b>' + lenMM + ' мм</b>, ширина <b>' + widMM + ' мм</b> — <a href="#" id="measApply">подставить</a>';
+  const warn = sheetOk ? '' :
+    '<span style="color:#e04646">⚠ Лист A4 не найден — калибровка по всему кадру ненадёжна, мм приблизительные.</span><br>';
+  out.innerHTML = warn + 'Длина <b>' + lenMM + ' мм</b>, ширина <b>' + widMM + ' мм</b> — <a href="#" id="measApply">подставить</a>';
   document.getElementById('measApply').onclick = () => {
     document.getElementById('footLen').value = lenMM;
     document.getElementById('footWid').value = widMM;
     render3d();
+    saveForm();
   };
 }
+// ── Сохранение анкеты (localStorage) ─────────────────────────────────
+// Анкета, ручные правки пинов и поля шага 3 переживают F5 — врачу не нужно
+// заполнять всё заново посреди приёма. «Начать заново» сбрасывает хранилище.
+const SAVE_KEY = 'stabilityFormV1';
+const SAVE_DOM_IDS = ['selBase', 'selCut', 'footLen', 'footWid', 'side', 'hard',
+  'insoleType', 'perfSel', 'comf', 'selSize', 'toolScale', 'toolWiden', 'toolCut'];
+const manualVals = { L: {}, R: {} };
+const touched = { L: {}, R: {} };
+
+function saveForm() {
+  try {
+    const dom = {};
+    for (const id of SAVE_DOM_IDS) {
+      const el = document.getElementById(id);
+      if (el) dom[id] = el.value;
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ state, lr, manualVals, touched, dom }));
+  } catch (e) { /* приватный режим / переполнение — работаем без сохранения */ }
+}
+
+function loadForm() {
+  // возвращает сохранённый lr (для оверлея поверх свежих дефолтов) или null
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || !s.state) return null;
+    Object.assign(state, s.state);
+    if (s.manualVals) { Object.assign(manualVals.L, s.manualVals.L); Object.assign(manualVals.R, s.manualVals.R); }
+    if (s.touched) { Object.assign(touched.L, s.touched.L); Object.assign(touched.R, s.touched.R); }
+    if (s.dom) for (const [id, v] of Object.entries(s.dom)) {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    }
+    return s.lr || null;
+  } catch (e) { return null; }
+}
+
+document.getElementById('resetForm').addEventListener('click', e => {
+  e.preventDefault();
+  try { localStorage.removeItem(SAVE_KEY); } catch (err) {}
+  location.reload();
+});
+
+const savedLr = loadForm();
 drawS0();
 drawS1();
 buildPins();
-initLR();
+initLR(); // дефолты по восстановленной анкете…
+if (savedLr) {
+  // …затем оверлей сохранённых значений (устойчиво к новым ключам пинов)
+  Object.assign(lr.L, savedLr.L || {});
+  Object.assign(lr.R, savedLr.R || {});
+}
 fillPins();
+check0();
+check1();
+saveForm();
 </script>
 </body>
 </html>

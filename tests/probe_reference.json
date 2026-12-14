@@ -1,0 +1,24 @@
+{
+  "_comment": "Калибровочные зонды геометрии (2026-12-14). Ступня 265x100, база 3мм. web — объём STL конфигуратора (96x28), cli — InsoleForge.Cli.exe export-stl (оракул печати). Термы: cup=P0-P3, arch=P0-P4, ramp=P0-P6, base_slope=(P2-P1)/2. Детали: tests/probe_cli.py.",
+  "probe_grid": [96, 28],
+  "rows": [
+    { "name": "P0_base",    "web": 76824.4, "cli": 76596.7, "rel": 0.0030 },
+    { "name": "P1_base2",   "web": 59985.3, "cli": 59833.9 },
+    { "name": "P2_base4",   "web": 93663.5, "cli": 93359.5 },
+    { "name": "P3_heel0",   "web": 70592.6, "cli": 70364.3 },
+    { "name": "P4_arch0",   "web": 56749.1, "cli": 56520.8 },
+    { "name": "P5_met30",   "web": 77946.4, "cli": 78365.4 },
+    { "name": "P6_ramp2",   "web": 74520.3, "cli": 74292.6 },
+    { "name": "P8_lift2",   "web": 79675.5, "cli": 78560.3 },
+    { "name": "D2_clinical", "web": 92647.5, "cli": 91291.8, "rel": 0.0148 }
+  ],
+  "terms": {
+    "base_slope_web": 16839.1, "base_slope_cli": 16762.8,
+    "cup_web": 6231.8, "cup_cli": 6232.4,
+    "arch_web": 20075.3, "arch_cli": 20075.9,
+    "ramp_web": -2304.1, "ramp_cli": -2304.1,
+    "met_web": 1122.0, "met_cli": 1768.7,
+    "lift_web": 2851.1, "lift_cli": 1963.6
+  },
+  "residuals_note": "met и lift не откалиброваны (расхождение <900 мм3, <1.2% объёма); клин po/sk смешан с arch в D2."
+}
