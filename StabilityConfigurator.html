@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Стабильность — конфигуратор стелек</title>
+<style>
+:root { color-scheme: light; --blue: #0057ff; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #eef1f6; color: #1c2330; min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center;
+}
+.wrap { width: 100%; max-width: 1120px; padding: 28px 20px 60px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
+h1 { font-size: 26px; font-weight: 700; }
+.sub { color: #6a7382; font-size: 14px; margin-top: 4px; }
+.badge {
+  background: #e9edf5; border-radius: 16px; padding: 14px 22px; text-align: center;
+  color: var(--blue); white-space: nowrap;
+}
+.badge .n { font-size: 26px; font-weight: 700; }
+.badge .of { font-size: 13px; color: #8b93a5; }
+/* ── серые секции с синей полоской ── */
+.secgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 28px; }
+.sec {
+  background: #f3f5f9; border-radius: 16px; padding: 20px 22px;
+}
+.sec h3 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+.sec h3::before {
+  content: ''; width: 5px; height: 20px; border-radius: 3px; background: var(--blue); display: inline-block;
+}
+.sec .q { color: #6a7382; font-size: 13px; margin: 6px 0 14px; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opts.one { grid-template-columns: 1fr; }
+.opt {
+  background: #fff; border: 1px solid #e3e7ee; border-radius: 12px;
+  padding: 10px 14px; display: flex; align-items: center; gap: 10px;
+  cursor: pointer; user-select: none; transition: all .12s;
+}
+.opt:hover { border-color: #b9c6e8; }
+.opt.sel { border-color: var(--blue); background: #eef4ff; }
+.opt .ico { font-size: 22px; flex: 0 0 auto; }
+.opt .t { font-weight: 600; font-size: 14px; }
+.opt .d { font-size: 12px; color: #6a7382; }
+/* ── поля ── */
+.fields { display: grid; gap: 12px; }
+.field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+.field select, .field input, .field textarea {
+  width: 100%; padding: 9px 12px; border: 1px solid #e3e7ee; border-radius: 10px;
+  font-size: 14px; font-family: inherit; background: #fff;
+}
+.field select:focus, .field input:focus, .field textarea:focus { outline: none; border-color: var(--blue); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.note { font-size: 12px; color: #6a7382; margin-top: 4px; }
+/* ── кнопки по центру ── */
+.nav { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+.btn {
+  padding: 12px 34px; border-radius: 999px; border: none; font-size: 15px;
+  cursor: pointer; font-family: inherit; font-weight: 600;
+}
+.btn.next { background: var(--blue); color: #fff; }
+.btn.next:disabled { background: #9aa3b2; cursor: not-allowed; }
+.btn.back { background: #fff; color: #1c2330; border: 1px solid #d4dae4; }
+.btn.save { background: linear-gradient(180deg, #ffd75e, #ffc93c); color: #1c2330; font-size: 16px; padding: 14px 44px; }
+.btn.refresh {
+  background: #3d4350; color: #fff; padding: 9px 20px; font-size: 13.5px; border-radius: 999px;
+}
+/* ── подсказки ── */
+.hintbox {
+  background: #eef4ff; border-left: 3px solid var(--blue); border-radius: 6px;
+  padding: 8px 12px; margin-top: 6px; font-size: 12.5px; line-height: 1.55; color: #33505a;
+}
+.hintbox b { color: var(--blue); }
+details.tip { margin-top: 6px; }
+details.tip summary {
+  cursor: pointer; font-size: 12.5px; color: var(--blue); font-weight: 600; list-style: none; user-select: none;
+}
+details.tip summary::before { content: '? '; font-weight: 700; }
+details.tip[open] summary::before { content: '× '; }
+/* ── результат ── */
+.result { display: grid; grid-template-columns: 1fr 400px; gap: 20px; align-items: start; }
+.rcard { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(20,40,80,.05); }
+.rtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.rtop .txt { font-size: 12.5px; color: #6a7382; max-width: 55%; }
+#c3d { width: 100%; height: auto; border-radius: 12px; background: #11161f; cursor: grab; display: block; }
+.rrow { display: flex; gap: 18px; margin-top: 14px; flex-wrap: wrap; }
+.rrow .field { flex: 1; min-width: 120px; }
+.rrow label { font-size: 13px; font-weight: 600; color: #1c2330; }
+/* панель L/R */
+.pgroup { margin-bottom: 14px; }
+.pgroup h4 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.pgroup h4::before { content: ''; width: 4px; height: 16px; border-radius: 3px; background: var(--blue); }
+.pgroup h4 .qq { color: #8b93a5; font-weight: 400; font-size: 12px; cursor: help; }
+.prow {
+  display: grid; grid-template-columns: 1fr 86px 86px; gap: 8px; align-items: center;
+  padding: 4px 0; font-size: 13px;
+}
+.prow .lab { color: #3a4252; }
+.pin {
+  display: flex; align-items: center; background: #f3f5f9; border-radius: 8px; padding: 2px 4px 2px 8px; gap: 4px;
+}
+.pin b { font-size: 11px; color: #8b93a5; font-weight: 700; }
+.pin input {
+  width: 100%; border: none; background: transparent; text-align: right; font-size: 13px;
+  padding: 5px 2px; font-family: inherit; color: #1c2330;
+}
+.pin input:focus { outline: none; }
+.pin .u { font-size: 11px; color: #8b93a5; white-space: nowrap; }
+.pin select {
+  border: none; background: transparent; font-size: 13px; font-family: inherit; width: 100%;
+  text-align: right; padding: 5px 2px; color: #1c2330;
+}
+.pin select:focus { outline: none; }
+.step { display: none; }
+.step.on { display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ШАГ 1 -->
+  <div class="step on" id="s0">
+    <div class="head">
+      <div>
+        <h1>Базовый профиль</h1>
+        <div class="sub">Шаг 1: Базовый профиль для понимания повседневного использования.</div>
+      </div>
+      <div class="badge"><span class="n">Шаг 1</span> <span class="of">/ из 3</span></div>
+    </div>
+    <div class="secgrid">
+      <div class="sec">
+        <h3>1. Повседневная активность</h3>
+        <div class="q">Когда вы чаще всего носите эти стельки?</div>
+        <div class="opts" id="gAct"></div>
+      </div>
+      <div class="sec">
+        <h3>2. Подкатегория</h3>
+        <div class="q">Какая активность лучше всего описывает ваше основное движение?</div>
+        <div class="opts" id="gSub"></div>
+      </div>
+      <div class="sec">
+        <h3>3. Тип свода</h3>
+        <div class="q">Как выглядит свод вашей стопы?</div>
+        <div class="opts" id="gArch"></div>
+      </div>
+      <div class="sec">
+        <h3>4. Характер износа</h3>
+        <div class="q">Где сильнее всего изнашивается подошва обуви?</div>
+        <div class="opts" id="gWear"></div>
+      </div>
+    </div>
+    <div class="nav"><button class="btn next" id="next0" disabled>Далее →</button></div>
+  </div>
+
+  <!-- ШАГ 2 -->
+  <div class="step" id="s1">
+    <div class="head">
+      <div>
+        <h1>Симптомы и активность</h1>
+        <div class="sub">Шаг 2: Расскажите, где болит и как вы двигаетесь.</div>
+      </div>
+      <div class="badge"><span class="n">Шаг 2</span> <span class="of">/ из 3</span></div>
+    </div>
+    <div class="secgrid">
+      <div class="sec">
+        <h3>5. Передний отдел</h3>
+        <div class="q">Боль под пальцами / плюснами?</div>
+        <div class="opts one" id="gMet"></div>
+      </div>
+      <div class="sec">
+        <h3>6. Пятка</h3>
+        <div class="q">Боль в пятке, шпоры, фасцит?</div>
+        <div class="opts one" id="gHeel"></div>
+      </div>
+      <div class="sec">
+        <h3>7. Свод</h3>
+        <div class="q">Боль и усталость продольного свода?</div>
+        <div class="opts one" id="gArchPain"></div>
+      </div>
+      <div class="sec">
+        <h3>8. Поясница</h3>
+        <div class="q">Боль в пояснице после нагрузки?</div>
+        <div class="opts one" id="gBack"></div>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn back" onclick="go(-1)">Назад</button>
+      <button class="btn next" id="next1" disabled>Далее →</button>
+    </div>
+  </div>
+
+  <!-- ШАГ 3 -->
+  <div class="step" id="s2">
+    <div class="head">
+      <div>
+        <h1>Посадка и анамнез</h1>
+        <div class="sub">Шаг 3: Немного больше деталей, чтобы точно настроить вашу стельку.</div>
+      </div>
+      <div class="badge"><span class="n">Шаг 3</span> <span class="of">/ из 3</span></div>
+    </div>
+    <div class="secgrid">
+      <div class="sec">
+        <h3>9. Размер и посадка</h3>
+        <div class="q">Размеры стопы и жёсткость материала.</div>
+        <div class="fields">
+          <div class="row2">
+            <div class="field"><label>Длина стопы, мм</label><input type="number" id="footLen" value="265" min="150" max="340"></div>
+            <div class="field"><label>Ширина стопы, мм</label><input type="number" id="footWid" value="100" min="60" max="140"></div>
+          </div>
+          <div class="sec" style="padding:0;border:0"><h3>9а. Зоны давления</h3><div class="q">Где стопа опирается сильнее всего? (необязательно)</div><div class="opts" id="gPress"></div></div>
+          <details class="tip" id="measTip">
+            <summary>измерить по фото (A4)</summary>
+            <div class="hintbox" style="margin-top:8px">
+              <p style="margin-bottom:8px">Обведите стопу на листе A4, сфотографируйте сверху и загрузите — программа найдёт контур и подставит длину и ширину в мм.</p>
+              <input type="file" id="photoInp" accept="image/*" style="font-size:13px">
+              <canvas id="measCv" width="420" height="300" style="width:100%;margin-top:8px;border-radius:8px;background:#fff;display:none"></canvas>
+              <div class="note" id="measOut" style="margin-top:6px"></div>
+            </div>
+          </details>
+          <div class="field">
+            <label>Сторона (для design.json)</label>
+            <div class="field"><label>Тип стельки</label><select id="insoleType">
+              <option value="full">Полностелька (по умолчанию)</option>
+              <option value="half">Полустелька — для тесной обуви</option>
+              <option value="sport">Спортивная — амортизация</option>
+              <option value="diabetic">Диабетическая — мягкая разгрузка</option>
+              <option value="child">Детская — без жёстких элементов</option>
+            </select></div>
+            <div class="field"><label>Перфорация (вентиляция)</label><select id="perfSel">
+              <option value="none">Без перфорации</option>
+              <option value="fore">В переднем отделе (вентиляция)</option>
+              <option value="all">По всей стельке</option>
+            </select></div><select id="side"><option value="Right">Правая</option><option value="Left">Левая</option></select>
+          </div>
+          <div class="field">
+            <label>Жёсткость TPU</label>
+            <select id="hard">
+              <option value="">По активности (рекомендуется)</option>
+              <option value="TPU85A">TPU 85A — мягкая</option>
+              <option value="TPU90A">TPU 90A — средняя</option>
+              <option value="TPU95A">TPU 95A — жёсткая</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Профиль комфорта</label>
+            <div class="row2" style="font-size:12px"><span>комфорт</span><span>поддержка</span></div>
+            <input type="range" id="comf" min="1" max="5" step="1" value="3" style="width:100%">
+            <div class="hintbox" style="font-size:11px">Мягче — ниже стелька и TPU 85A, жёстче — выше и TPU 95A.</div>
+          </div>
+          <details class="tip" id="tpuTip">
+            <summary>подобрать жёсткость TPU (по весу и активности)</summary>
+            <div class="hintbox" style="margin-top:8px">
+              <div class="row2">
+                <div class="field">
+                  <label>Вес</label>
+                  <select id="tpuWeight">
+                    <option value="light">До 60 кг</option>
+                    <option value="mid" selected>60–85 кг</option>
+                    <option value="heavy">Более 85 кг</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Верхнее покрытие</label>
+                  <select id="tpuCover">
+                    <option value="none">Без покрытия</option>
+                    <option value="eva" selected>EVA (комфорт)</option>
+                    <option value="poron">Poron (ударопоглощение)</option>
+                    <option value="leather">Кожа (влагоуправление)</option>
+                  </select>
+                </div>
+              </div>
+              <div id="tpuRec" class="note" style="margin-top:8px"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>11. Личное описание (необязательно)</h3>
+        <div class="q">Особенности, которые врач должен учесть.</div>
+        <div class="field">
+          <textarea id="memo" rows="7" placeholder="Например: разница длины ног 5 мм, ношу ортопедическую обувь…"></textarea>
+          <div class="note">Поле сохраняется только для вас — на геометрию стельки не влияет.</div>
+        </div>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn back" onclick="go(-1)">Назад</button>
+      <button class="btn next" id="next2">Далее →</button>
+    </div>
+  </div>
+
+  <!-- РЕЗУЛЬТАТ -->
+  <div class="step" id="s3">
+    <div class="result">
+      <!-- левая карточка: 3D -->
+      <div class="rcard">
+        <div class="rtop">
+          <div class="txt">Бесплатно и без лимитов: параметры пересчитываются сразу, стельки слева и справа настраиваются отдельно.</div>
+          <button class="btn refresh" id="btnRefresh">Обновить параметры ↻</button>
+        </div>
+        <canvas id="c3d" width="640" height="470"></canvas>
+        <div class="rrow">
+          <div class="field">
+            <label>Толщина</label>
+            <select id="selBase">
+              <option value="2">2 mm</option><option value="2.5">2.5 mm</option>
+              <option value="3" selected>3 mm</option><option value="3.5">3.5 mm</option>
+              <option value="4">4 mm</option><option value="4.5">4.5 mm</option><option value="5">5 mm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Размер</label>
+            <select id="selSize"></select>
+          </div>
+          <div class="field">
+            <label>Выемка подошвы</label>
+            <select id="selCut">
+              <option value="0.5">20 %</option>
+              <option value="1" selected>30 %</option>
+              <option value="1.5">40 %</option>
+            </select>
+          </div>
+        </div>
+        <div class="nav" style="margin-top:16px">
+          <button class="btn back" onclick="go(-1)">Назад</button>
+          <details class="tip" id="toolTip"><summary>масштаб / расширение / разрез</summary><div class="hintbox" style="margin-top:8px"><div class="row2"><div class="field"><label>Масштаб, %</label><input type="number" id="toolScale" value="100" min="80" max="120" step="1"></div><div class="field"><label>Расширение, мм</label><input type="number" id="toolWiden" value="0" min="-5" max="10" step="0.5"></div></div><div class="field"><label>Разрез, % от пятки</label><input type="number" id="toolCut" value="0" min="0" max="90" step="5"></div></div></details><button class="btn save" id="btnSave">Сохранить design.json →</button>
+          <button class="btn back" onclick="downloadStlSide('L')">STL левая</button>
+          <button class="btn back" onclick="downloadStlSide('R')">STL правая</button>
+        </div>
+        <details class="tip" style="margin-top:12px">
+          <summary>памятка: как напечатать стельки из TPU</summary>
+          <div class="hintbox" style="margin-top:8px">
+            <b>1. Материал:</b> TPU 95A (жёсткая), 90A (средняя), 85A (мягкая). Начните с 95A для повседневной носки.
+            <b>2. Слайсер:</b> OrcaSlicer (бесплатный): слой 0.2 мм, стенки 3–4, заполнение gyroid 15–25% — больше заполнение = жёстче стелька.
+            <b>3. Печать:</b> подошвой вниз, без поддержки, скорость не выше 40 мм/с, сушите филамент (TPU тянет влагу).
+            <b>4. Проверка:</b> стелька должна гнуться и возвращаться; белый излом = слишком хрупко.
+            <b>5. Привыкание:</b> носите по 1–2 часа в день первые 2 недели.
+          </div>
+        </details>
+        <details class="tip" style="margin-top:10px">
+          <summary>нарезка в G-code через OrcaSlicer</summary>
+          <div class="hintbox" style="margin-top:8px">
+            <p style="margin-bottom:6px"><b>Шаг 1.</b> Сохраните design.json в папку с InsoleForge.Cli.exe.</p>
+            <p style="margin-bottom:6px"><b>Шаг 2.</b> Выберите принтер, скачайте run_slice.bat, положите рядом и запустите — готовый plate_1.gcode появится в подпапке gcode.</p>
+            <div class="field" style="margin-top:8px">
+              <label>Принтер</label>
+              <select id="printerSel">
+                <option value="generic-300">Generic 300×300 (по умолчанию)</option>
+                <option value="bambu-x1">Bambu Lab X1/P1 (256)</option>
+                <option value="ender-3">Ender 3 (220×220)</option>
+                <option value="prusa-mk4">Prusa MK4 (250×210)</option>
+                <option value="generic-200">Generic 200×200</option>
+              </select>
+            </div>
+            <button class="btn next" style="margin-top:8px" onclick="downloadBat()">Скачать run_slice.bat</button>
+          </div>
+        </details>
+      </div>
+      <!-- правая карточка: параметры L/R -->
+      <div class="rcard">
+        <div class="pgroup">
+          <h4>Передний отдел <span class="qq" title="Варусный клин под 1-й плюсной (медиальный skive), вальгусный — латеральный. Меняйте по назначению врача.">?</span></h4>
+          <div class="prow"><span class="lab">Варусный клин</span><span class="pin" data-k="skM"></span><span class="pin" data-k="skM" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Вальгусный клин</span><span class="pin" data-k="skL"></span><span class="pin" data-k="skL" data-side="R"></span></div>
+        </div>
+        <div class="pgroup">
+          <h4>Средний отдел <span class="qq" title="Высота и длина купола свода; бортики удерживают стопу сбоку.">?</span></h4>
+          <div class="prow"><span class="lab">Высота свода</span><span class="pin" data-k="arch"></span><span class="pin" data-k="arch" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Длина свода</span><span class="pin" data-k="as"></span><span class="pin" data-k="as" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Мед. бортик</span><span class="pin" data-k="erM"></span><span class="pin" data-k="erM" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Лат. бортик</span><span class="pin" data-k="erL"></span><span class="pin" data-k="erL" data-side="R"></span></div>
+        </div>
+        <div class="pgroup">
+          <h4>Задний отдел <span class="qq" title="Глубина чашки пятки; вальгусный клин — при пронации (стопа заваливается внутрь), варусный — при супинации.">?</span></h4>
+          <div class="prow"><span class="lab">Глубина чашки</span><span class="pin" data-k="heel"></span><span class="pin" data-k="heel" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Подъём пятки</span><span class="pin" data-k="lift"></span><span class="pin" data-k="lift" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Варусный клин</span><span class="pin" data-k="poV"></span><span class="pin" data-k="poV" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Вальгусный клин</span><span class="pin" data-k="poW"></span><span class="pin" data-k="poW" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Лат. скос пятки</span><span class="pin" data-k="hsL"></span><span class="pin" data-k="hsL" data-side="R"></span></div>
+          <div class="prow"><span class="lab">Мед. скос пятки</span><span class="pin" data-k="hsM"></span><span class="pin" data-k="hsM" data-side="R"></span></div>
+        </div>
+        <div class="pgroup">
+          <h4>Амортизация <span class="qq" title="Подушка под головками плюсен: N = нет, % — толщина подушки. Включается при болях переднего отдела.">?</span></h4>
+          <div class="prow"><span class="lab">Подушка плюсны</span><span class="pin" data-k="met"></span><span class="pin" data-k="met" data-side="R"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Анкета ────────────────────────────────────────────────────────────
+const state = {
+  act: null, sub: null, archType: null, wear: null,
+  met: 'no', heelP: 'no', archP: 'no', back: 'no',
+};
+
+const ICONS = {
+  daily: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M3 11l9-7 9 7" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 10v9h14v-9" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 19v-5h6v5" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  sport: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="15" cy="4.5" r="2" fill="#0057ff"/><path d="M14 8l-4 3 3 3-3 6" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 11l-4 1" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round"/><path d="M13 14l4 2 2 4" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  work: '<svg viewBox="0 0 24 24" width="30" height="30"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="#0057ff" stroke-width="1.8"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" fill="none" stroke="#0057ff" stroke-width="1.8"/><path d="M3 12h18" stroke="#0057ff" stroke-width="1.8"/></svg>',
+  reha: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="12" r="9" fill="none" stroke="#0057ff" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  walk: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="13" cy="4.5" r="2" fill="#0057ff"/><path d="M12 8l-3 4 2 3-2 5" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8l3 4-2 3 2 5" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  stand: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="4" r="2" fill="#0057ff"/><path d="M12 7v6M12 13l-3 7M12 13l3 7" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  shoe: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M2 16l1-5 4 1 4-4 3 3 6 2 2 3v2H2z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M2 18h20" stroke="#0057ff" stroke-width="1.8"/></svg>',
+  flat: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  norm: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.5 10c1.5 1 4 1.5 6.5 1" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  high: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.5 9c2 2.5 5 3 8 2" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  wearM: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 6.5c1 1.5 2.5 2 4 2" stroke="#e04646" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>',
+  wearL: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 14c2 1 4.5 1 6.5 0" stroke="#e04646" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>',
+  wearE: '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 3c-3 0-5 2.5-5 5.5 0 2.2 1.2 3.6 1.2 6 0 2.8-.7 4.5-.7 6.5h6c0-2 2-3 4.5-3s7 1 7-3c0-2.5-2.5-3-4.5-3.5S13 9 12 6.5C11 4 10 3 8 3z" fill="none" stroke="#0057ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 6.5c1 1.5 2.5 2 4 2M4 14c2 1 4.5 1 6.5 0" stroke="#e04646" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>',
+  pain: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="12" r="4" fill="#e04646" opacity=".85"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8" stroke="#e04646" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="12" r="9" fill="none" stroke="#1fa860" stroke-width="1.8"/><path d="M8 12.5l2.5 2.5L16 9.5" fill="none" stroke="#1fa860" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const ACTS = [
+  { id: 'daily', ico: 'daily', t: 'Повседневная жизнь', d: 'Повседневное использование' },
+  { id: 'sport', ico: 'sport', t: 'Спорт', d: 'Бег / тренировки' },
+  { id: 'work',  ico: 'work', t: 'Работа', d: 'Долгое время на ногах' },
+  { id: 'reha',  ico: 'reha', t: 'Реабилитация', d: 'После травмы / медицинское применение' },
+];
+const SUBS = [
+  { id: 'walk',  ico: 'walk', t: 'Ходьба', d: 'Обычная ходьба' },
+  { id: 'stand', ico: 'stand', t: 'Стояние', d: 'В основном стоя на месте' },
+  { id: 'shoe',  ico: 'shoe', t: 'Повседневная обувь', d: 'Повседневные кроссовки / на каждый день' },
+];
+const ARCHS = [
+  { id: 'Flatfoot', ico: 'flat', t: 'Плоскостопие', d: 'Низкий или почти отсутствующий свод' },
+  { id: 'Normal',   ico: 'norm', t: 'Нормальный свод', d: 'Свод средней высоты' },
+  { id: 'HighArch', ico: 'high', t: 'Высокий свод', d: 'Более высокий и изогнутый свод' },
+];
+const WEARS = [
+  { id: 'medial',  ico: 'wearM', t: 'Медиальный', d: 'Больший износ по внутреннему краю' },
+  { id: 'lateral', ico: 'wearL', t: 'Латеральный', d: 'Больший износ по внешнему краю' },
+  { id: 'even',    ico: 'wearE', t: 'Равномерный', d: 'Износ распределён равномерно' },
+];
+const YESNO = (yesT, yesD) => [
+  { id: 'yes', ico: 'pain', t: yesT, d: yesD },
+  { id: 'no',  ico: 'ok', t: 'Не болит', d: 'Проблем нет' },
+];
+const PRESS = [
+  { id: 'fore', ico: 'pain', t: 'Носок / передний отдел', d: 'Опора на пальцы и плюсны' },
+  { id: 'heel', ico: 'pain', t: 'Пятка', d: 'Опора на пятку' },
+  { id: 'lat',  ico: 'wearL', t: 'Внешний край', d: 'Завал наружу (супинация)' },
+  { id: 'med',  ico: 'wearM', t: 'Внутренний край', d: 'Завал внутрь (пронация)' },
+  { id: 'even', ico: 'ok', t: 'Равномерно', d: 'Явных перегрузок нет' },
+];
+
+function cards(el, items, onPick, isSel) {
+  const box = document.getElementById(el);
+  box.innerHTML = '';
+  items.forEach(it => {
+    const d = document.createElement('div');
+    d.className = 'opt' + (isSel(it.id) ? ' sel' : '');
+    d.innerHTML = `<span class="ico">${ICONS[it.ico] || it.ico}</span><span><div class="t">${it.t}</div><div class="d">${it.d}</div></span>`;
+    d.onclick = () => onPick(it.id);
+    box.appendChild(d);
+  });
+}
+function drawS0() {
+  cards('gAct', ACTS, id => { state.act = id; drawS0(); check0(); }, id => state.act === id);
+  cards('gSub', SUBS, id => { state.sub = id; drawS0(); check0(); }, id => state.sub === id);
+  cards('gArch', ARCHS, id => { state.archType = id; drawS0(); check0(); }, id => state.archType === id);
+  cards('gWear', WEARS, id => { state.wear = id; drawS0(); check0(); }, id => state.wear === id);
+}
+function check0() {
+  document.getElementById('next0').disabled = !(state.act && state.archType && state.wear);
+}
+function drawS1() {
+  cards('gMet', YESNO('Метатарзалгия', 'Боль под головками плюсен'),
+    id => { state.met = id; drawS1(); check1(); }, id => state.met === id);
+  cards('gHeel', YESNO('Боль в пятке', 'Шпора, ушиб, плантарный фасцит'),
+    id => { state.heelP = id; drawS1(); check1(); }, id => state.heelP === id);
+  cards('gArchPain', YESNO('Боль в своде', 'Усталость продольного свода'),
+    id => { state.archP = id; drawS1(); check1(); }, id => state.archP === id);
+  cards('gPress', PRESS, id => { state.press = id; drawS1(); }, id => state.press === id);
+  cards('gBack', YESNO('Боль в пояснице', 'После длительной нагрузки'),
+    id => { state.back = id; drawS1(); check1(); }, id => state.back === id);
+}
+function check1() {
+  document.getElementById('next1').disabled = !(state.met && state.heelP && state.archP && state.back);
+}
+
+// активность → enum qrs-1
+function activityEnum() {
+  if (state.sub === 'walk') return 'Walking';
+  if (state.sub === 'stand') return 'Daily';
+  return { daily: 'Daily', sport: 'Running', work: 'Hiking', reha: 'Dancing' }[state.act] || 'Daily';
+}
+
+// ── Правила qrs-1 (порт QuestionnaireRuleSet.cs) ──────────────────────
+const BT   = { Dancing: 2.0, Walking: 3.0, Running: 3.0, Hiking: 4.0, Daily: 3.0 };
+const HARD = { Dancing: 'TPU90A', Walking: 'TPU85A', Running: 'TPU95A', Hiking: 'TPU90A', Daily: 'TPU85A' };
+const ARCH = { Normal: 4.0, Flatfoot: 6.0, HighArch: 3.0 };
+const HEEL = { HighArch: 8.0, Normal: 6.0, Flatfoot: 4.0 };
+
+// ── Параметры L/R ─────────────────────────────────────────────────────
+// arch/heel — мм; as — % длины; erM/erL — бортики; skM (варус)/skL (вальгус) — skive, мм;
+// poV (варус)/poW (вальгус) — задний posting, мм; lift — подъём пятки, мм;
+// hsL/hsM — скосы пятки (в превью складываются с posting); met — 'N'|'20'|'30'.
+const lr = { L: {}, R: {} };
+function ruleDefaults() {
+  const act = activityEnum();
+  let arch = ARCH[state.archType] ?? 4;
+  if (state.archP === 'yes') arch = Math.min(arch + 1, 12);
+  let heel = HEEL[state.archType] ?? 6;
+  if (state.heelP === 'yes') heel = Math.min(heel + 1, 8);
+  // износ → стартовый posting: внутренний край = пронация = вальгусный клин
+  let poW = 0, poV = 0;
+  if (state.wear === 'medial') poW = 2;
+  if (state.wear === 'lateral') poV = 2;
+  // зоны давления: перегруженный край → клин, носок → подушка, пятка → чашка
+  if (state.press === 'med') poW = Math.max(poW, 2);
+  if (state.press === 'lat') poV = Math.max(poV, 2);
+  if (state.press === 'heel') heel = Math.min(heel + 1, 8);
+  return {
+    arch, heel, as: 35, erM: 0, erL: 0,
+    skM: 0, skL: 0, poV, poW, lift: 0, hsL: 0, hsM: 0,
+    met: state.met === 'yes' ? '30' : (state.press === 'fore' ? '20' : 'N'),
+    base: BT[act] ?? 3,
+  };
+}
+function initLR() {
+  const d = ruleDefaults();
+  lr.L = Object.assign({}, d);
+  lr.R = Object.assign({}, d);
+}
+const LABELS = {
+  skM: ['Варусный клин', 'mm'], skL: ['Вальгусный клин', 'mm'],
+  arch: ['Высота свода', 'mm'], as: ['Длина свода', '%'],
+  erM: ['Мед. бортик', 'mm'], erL: ['Лат. бортик', 'mm'],
+  heel: ['Глубина чашки', 'mm'], lift: ['Подъём пятки', 'mm'],
+  poV: ['Варусный клин', 'mm'], poW: ['Вальгусный клин', 'mm'],
+  hsL: ['Лат. скос пятки', 'mm'], hsM: ['Мед. скос пятки', 'mm'],
+  met: ['Подушка плюсны', ''],
+};
+
+// собранные значения стороны → параметры геометрии
+function comfHard(h) {
+  const c = +(document.getElementById('comf') ? document.getElementById('comf').value : 3);
+  const order = ['TPU85A', 'TPU90A', 'TPU95A'];
+  let i = order.indexOf(h); if (i < 0) i = 1;
+  return order[Math.min(Math.max(i + (c - 3), 0), 2)];
+}
+
+function paramsForSide(side) {
+  const v = lr[side];
+  const act = activityEnum();
+  return {
+    base: +document.getElementById('selBase').value,
+    arch: v.arch, heel: v.heel,
+    as: Math.min((v.as ?? 35) / 100, 0.55), ae: Math.min((v.as ?? 35) / 100 + 0.35, 0.9),
+    po: (v.poV || 0) + (v.poW || 0) + (v.lift || 0) * 0.5 + (v.hsM || 0) - (v.hsL || 0),
+    sk: (v.skM || 0) - (v.skL || 0),
+    erM: v.erM || 0, erL: v.erL || 0,
+    metPad: v.met !== 'N',
+    len: +document.getElementById('footLen').value || 265,
+    wid: +document.getElementById('footWid').value || 100,
+    hardness: comfHard(document.getElementById('hard').value || HARD[act]),
+    type: document.getElementById('insoleType') ? document.getElementById('insoleType').value : 'full',
+    perf: document.getElementById('perfSel') ? document.getElementById('perfSel').value : 'none',
+  };
+}
+
+// ── Геометрия: контур + сплайн ────────────────────────────────────────
+// Антропометрический контур правой стопы (мм; база 265×100, x<0 — медиальный край).
+// Пропорции: пятка 58% W (y 10%), талия 66% W (y 45%, мед. вогнут от арки),
+// бал 96% W (y 70–74%), медиальный бал шире латерального (1-я плюсна).
+const CONTROLS = [
+  [0, 2],
+  [-16, 8], [-26, 20], [-32, 38], [-33, 60],
+  [-30, 85], [-24, 115], [-20, 145], [-22, 170],
+  [-32, 195], [-44, 218], [-48, 235],
+  [-38, 254], [-22, 264], [-4, 265], [16, 261], [34, 252], [46, 238],
+  [51, 218], [48, 195], [44, 170], [40, 145], [37, 115], [35, 85],
+  [33, 60], [30, 38], [22, 20], [12, 8]
+];
+// Базовый контур 265x100 мм -> сплайн под реальные len/wid стопы + инструмент «масштаб/расширение».
+function footSpline(tv) {
+  const len = +document.getElementById('footLen').value || 265;
+  const wid = +document.getElementById('footWid').value || 100;
+  const ky = len / 265, kx = wid / 100;
+  // «Расширение» — симметрично: медианный край наружу -widen/2, латеральный +widen/2
+  return catmull(CONTROLS.map(([x, y]) => [x * kx * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2, y * ky * tv.scale]));
+}
+function catmull(pts, seg = 14) {
+  const P = i => pts[(i + pts.length) % pts.length];
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p0 = P(i-1), p1 = P(i), p2 = P(i+1), p3 = P(i+2);
+    const d = (a, b) => Math.sqrt(Math.hypot(b[0]-a[0], b[1]-a[1])) || 1e-6;
+    const t0 = 0, t1 = d(p0,p1), t2 = t1 + d(p1,p2), t3 = t2 + d(p2,p3);
+    for (let j = 0; j < seg; j++) {
+      const t = t1 + (t2 - t1) * j / seg;
+      const L = (a, b, ta, tb) => (tb - ta < 1e-6) ? a : a + (b - a) * (t - ta) / (tb - ta);
+      const A1x = L(p0[0],p1[0],t0,t1), A1y = L(p0[1],p1[1],t0,t1);
+      const A2x = L(p1[0],p2[0],t1,t2), A2y = L(p1[1],p2[1],t1,t2);
+      const A3x = L(p2[0],p3[0],t2,t3), A3y = L(p2[1],p3[1],t2,t3);
+      out.push([
+        L(L(A1x,A2x,t0,t2), L(A2x,A3x,t1,t3), t1, t2),
+        L(L(A1y,A2y,t0,t2), L(A2y,A3y,t1,t3), t1, t2)
+      ]);
+    }
+  }
+  return out;
+}
+// Профиль высоты (мм) вдоль стопы: база + купол свода + чашка пятки + клин.
+function topHeightMM(y01, p) {
+  const base = p.base;
+  const a0 = p.as, a1 = p.ae;
+  let arch = 0;
+  if (y01 > a0 && y01 < a1) arch = p.arch * Math.sin(Math.PI * (y01 - a0) / (a1 - a0));
+  const cup = p.heel * Math.exp(-Math.pow((y01 - 0.13) / 0.11, 2));
+  const wedge = (p.po !== 0 || p.sk !== 0)
+    ? (Math.abs(p.po) + Math.abs(p.sk)) * 0.5 *
+      Math.sin(Math.PI * Math.min(Math.max((y01 - a0) / (a1 - a0), 0), 1))
+    : 0;
+  return base + arch + cup + wedge;
+}
+
+// ── 3D-превью ─────────────────────────────────────────────────────────
+const view3d = { yaw: 0.0, pitch: 0.92, drag: false, lx: 0, ly: 0 };
+
+function contourXs(spline, y) {
+  const xs = [];
+  for (let i = 0; i < spline.length; i++) {
+    const a = spline[i], b = spline[(i + 1) % spline.length];
+    if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) {
+      const t = (y - a[1]) / (b[1] - a[1]);
+      xs.push(a[0] + t * (b[0] - a[0]));
+    }
+  }
+  return xs;
+}
+
+function buildMesh(p, spline, NU = 44, NV = 10) {
+  const half = p.type === 'half' ? 0.5 : 0;
+  const tsoft = p.type === 'diabetic' ? 0.55 : p.type === 'child' ? 0.7 : 1;
+  const theel = p.type === 'sport' ? 1.25 : 1;
+  const ys = spline.map(pt => pt[1]);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const mesh = [];
+  for (let iu = 0; iu < NU; iu++) {
+    const y01 = iu / (NU - 1);
+    if (half && y01 > half) continue;
+    const y = yMin + y01 * (yMax - yMin);
+    const xs = contourXs(spline, y);
+    if (xs.length < 2) { if (mesh.length) mesh.push(mesh[mesh.length - 1]); continue; }
+    const xMin = Math.min(...xs), xMax = Math.max(...xs);
+    const rowPts = [];
+    for (let iv = 0; iv < NV; iv++) {
+      const t = iv / (NV - 1);
+      const x = xMin + t * (xMax - xMin);
+      const xc = (x - (xMin + xMax) / 2) / Math.max((xMax - xMin) / 2, 1);
+      let h = topHeightMM(y01, p) * tsoft;
+      h += p.heel * theel * Math.pow(Math.abs(xc), 2.2) * (y01 < 0.3 ? 1 : 0.25) * tsoft;
+      h += (xc < 0 ? p.erM : p.erL) * Math.pow(Math.abs(xc), 3); // xc<0 — медиальный край (каноническая правая, L зеркалится позже)
+      if (p.po !== 0) h += Math.abs(p.po) * 0.5 * Math.max(0, -xc) * (y01 > p.as && y01 < p.ae ? 1 : 0.3);
+      if (p.sk !== 0) h += Math.abs(p.sk) * Math.max(0, -xc) * 0.6;
+      rowPts.push({ x, y, h });
+    }
+    mesh.push(rowPts);
+  }
+  return mesh;
+}
+
+function proj3d(pt, kk, cx, cy) {
+  const cyw = Math.cos(view3d.yaw), syw = Math.sin(view3d.yaw);
+  const cph = Math.cos(view3d.pitch), sph = Math.sin(view3d.pitch);
+  const x = pt.x, y = pt.y, z = pt.h;
+  const x1 = x * cyw - y * syw, y1 = x * syw + y * cyw;
+  const y2 = y1 * cph - z * sph, z2 = y1 * sph + z * cph;
+  return { sx: cx + x1 * kk, sy: cy - y2 * kk, depth: z2 };
+}
+
+function drawFloor(ctx, W, H) {
+  ctx.strokeStyle = 'rgba(70,86,110,.35)'; ctx.lineWidth = 1;
+  // перспективная сетка пола, как на референсе
+  const hy = H * 0.86, ty = H * 0.60;
+  for (let g = -6; g <= 6; g++) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + g * W / 14, hy);
+    ctx.lineTo(W / 2 + g * W / 26, ty);
+    ctx.stroke();
+  }
+  for (let r = 0; r <= 5; r++) {
+    const t = r / 5;
+    const y = hy + (ty - hy) * t;
+    const half = (W / 14 + (W / 26 - W / 14) * t) * 6;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - half, y);
+    ctx.lineTo(W / 2 + half, y);
+    ctx.stroke();
+  }
+}
+
+function drawOne(ctx, mesh, kk, cx, cy, mirror) {
+  if (!mesh.length || !mesh[0]) return;
+  const NU = mesh.length, NV = mesh[0].length;
+  const tris = [];
+  const pts = mesh.map(row => row.map(pt => {
+    const pr = proj3d({ x: pt.x * mirror, y: pt.y, h: pt.h }, kk, cx, cy);
+    return { sx: pr.sx, sy: pr.sy, depth: pr.depth, h: pt.h };
+  }));
+  for (let iu = 0; iu < NU - 1; iu++) {
+    for (let iv = 0; iv < NV - 1; iv++) {
+      const a = pts[iu][iv], b = pts[iu][iv + 1], c = pts[iu + 1][iv + 1], d = pts[iu + 1][iv];
+      const shade = Math.min(0.55 + (a.h + c.h) / 18, 0.95);
+      tris.push({ p: [a, b, c], s: shade, z: (a.depth + b.depth + c.depth) / 3 });
+      tris.push({ p: [a, c, d], s: shade, z: (a.depth + c.depth + d.depth) / 3 });
+    }
+  }
+  tris.sort((m, n) => n.z - m.z);
+  for (const t of tris) {
+    ctx.beginPath();
+    ctx.moveTo(t.p[0].sx, t.p[0].sy);
+    ctx.lineTo(t.p[1].sx, t.p[1].sy);
+    ctx.lineTo(t.p[2].sx, t.p[2].sy);
+    ctx.closePath();
+    ctx.fillStyle = 'hsl(191,62%,' + Math.round(32 + t.s * 32) + '%)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.12)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+}
+
+function drawPair(ctx, meshL, meshR, kk, cx, cy) {
+  drawOne(ctx, meshR, kk, cx + kk * 52, cy, 1);
+  drawOne(ctx, meshL, kk, cx - kk * 52, cy, -1);
+}
+
+function render3d() {
+  const cv = document.getElementById('c3d');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  drawFloor(ctx, W, H);
+  const tv = (document.getElementById('toolScale') ? toolVals() : { scale: 1, widen: 0, cut: 0 });
+  const spline = footSpline(tv);
+  const meshL = buildMesh(paramsForSide('L'), spline), meshR = buildMesh(paramsForSide('R'), spline);
+  const k0 = (W * 0.58) / 265;
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const mesh of [meshL, meshR])
+    for (const row of mesh)
+      for (const pt of row) {
+        const pr = proj3d({ x: pt.x * (mesh === meshL ? -1 : 1), y: pt.y, h: pt.h }, k0, 0, 0);
+        minX = Math.min(minX, pr.sx); maxX = Math.max(maxX, pr.sx);
+        minY = Math.min(minY, pr.sy); maxY = Math.max(maxY, pr.sy);
+      }
+  const scale = Math.min((W * 0.88) / ((maxX - minX || 1) + 104), (H * 0.78) / (maxY - minY || 1));
+  const cx = W / 2 - (minX + maxX) / 2 * scale, cy = H / 2 - (minY + maxY) / 2 * scale;
+  drawPair(ctx, meshL, meshR, scale, cx, cy);
+  if (tv.cut > 0) drawCutLine(ctx, spline, scale, cx, cy, tv.cut);
+}
+
+function drawCutLine(ctx, spline, kk, cx, cy, cut) {
+  const ys = spline.map(p => p[1]);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const y = yMin + (yMax - yMin) * cut;
+  const p0 = proj3d({ x: -60, y, h: 0 }, kk, cx, cy);
+  const p1 = proj3d({ x: 60, y, h: 0 }, kk, cx, cy);
+  ctx.strokeStyle = '#e04646';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(p0.sx, p0.sy);
+  ctx.lineTo(p1.sx, p1.sy);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function toolVals() {
+  return {
+    scale: Math.min(Math.max(+document.getElementById('toolScale').value || 100, 80), 120) / 100,
+    widen: +document.getElementById('toolWiden').value || 0,
+    cut: Math.min(Math.max(+document.getElementById('toolCut').value || 0, 0), 90) / 100,
+  };
+}
+['toolScale', 'toolWiden', 'toolCut'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', () => render3d());
+});
+
+// вращение мышью
+(() => {
+  const attach = () => {
+    const cv = document.getElementById('c3d');
+    if (!cv) return;
+    cv.addEventListener('mousedown', e => {
+      view3d.drag = true; view3d.lx = e.clientX; view3d.ly = e.clientY;
+      cv.style.cursor = 'grabbing';
+    });
+    window.addEventListener('mousemove', e => {
+      if (!view3d.drag) return;
+      view3d.yaw += (e.clientX - view3d.lx) * 0.01;
+      view3d.pitch = Math.min(1.2, Math.max(0.08, view3d.pitch + (e.clientY - view3d.ly) * 0.01));
+      view3d.lx = e.clientX; view3d.ly = e.clientY;
+      render3d();
+    });
+    window.addEventListener('mouseup', () => {
+      view3d.drag = false;
+      cv.style.cursor = 'grab';
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
+  else attach();
+})();
+
+// ── Панель параметров L/R ─────────────────────────────────────────────
+function buildPins() {
+  document.querySelectorAll('.pin').forEach(pin => {
+    const k = pin.dataset.k, side = pin.dataset.side || 'L';
+    const [lab, unit] = LABELS[k];
+    if (k === 'met') {
+      pin.innerHTML = `<b>${side}</b><select data-k="${k}" data-side="${side}">
+        <option value="N">N</option><option value="20">20 %</option><option value="30">30 %</option></select>`;
+    } else {
+      pin.innerHTML = `<b>${side}</b><input type="number" step="0.5" data-k="${k}" data-side="${side}"><span class="u">${unit}</span>`;
+    }
+  });
+  document.querySelectorAll('.pin input, .pin select').forEach(el =>
+    el.addEventListener('input', () => {
+      const v = el.type === 'number' ? +el.value : el.value;
+      lr[el.dataset.side][el.dataset.k] = v;
+      render3d();
+    }));
+}
+function fillPins() {
+  document.querySelectorAll('.pin input, .pin select').forEach(el => {
+    el.value = lr[el.dataset.side][el.dataset.k];
+  });
+}
+
+// ── design.json ───────────────────────────────────────────────────────
+function euSize(mm) { return Math.round(mm * 0.3) / 2; }
+function sizeToLen(eu) { return Math.round(eu / 0.15); }
+
+function buildDesign() {
+  const sKey = document.getElementById('side').value === 'Left' ? 'L' : 'R';
+  const p = paramsForSide(sKey);
+  const v = lr[sKey];
+  let len = p.len, wid = p.wid;
+  const tv = (document.getElementById('toolScale') ? toolVals() : { scale: 1, widen: 0, cut: 0 });
+  len = +(len * tv.scale).toFixed(1);
+  wid = +(wid * tv.scale + tv.widen).toFixed(1);
+  const controls = CONTROLS.map(([x, y]) => ({
+    x: +((x * (wid / 100) * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2)).toFixed(2),
+    y: +(y * (len / 265) * tv.scale).toFixed(2),
+  }));
+  const pains = [];
+  if (state.met === 'yes') pains.push('Metatarsal');
+  if (state.heelP === 'yes') pains.push('Heel');
+  if (state.archP === 'yes') pains.push('Arch');
+  // клин = суммарная медиальная высота, которую реально рисует превью (po/sk), а не сумма модулей
+  const wedgeH = +(Math.abs(p.po) + Math.abs(p.sk)).toFixed(2);
+  return {
+    foot: { side: document.getElementById('side').value, lengthMM: len, widthMM: wid, contourControlPoints: controls },
+    questionnaire: {
+      activity: activityEnum(),
+      pains,
+      footType: state.archType,
+      hardness: comfHard(document.getElementById('hard').value || HARD[activityEnum()]),
+    },
+    metrics: null,
+    parameters: {
+      contourOffsetMM: -+document.getElementById('selCut').value,
+      baseThicknessMM: p.base,
+      arch: { heightMM: v.arch, startFrac: +Math.min((v.as ?? 35) / 100, 0.55).toFixed(2), endFrac: +Math.min((v.as ?? 35) / 100 + 0.35, 0.9).toFixed(2), medialOffsetMM: +(wid * 0.15).toFixed(2) },
+      heelCup: { depthMM: v.heel, rimRadiusMM: 22.0, rimSigmaMM: 8.0 },
+      metPad: { present: v.met !== 'N', radiusMM: 12.0, thicknessMM: v.met === '20' ? 2.5 : 3.0, positionFrac: 0.63 },
+      edgeRampMM: Math.max(v.erM || 0, v.erL || 0), // легаси (макс. из сторон), для старых потребителей
+      edgeRampMedialMM: +(v.erM || 0).toFixed(2),
+      edgeRampLateralMM: +(v.erL || 0).toFixed(2),
+      // панельные параметры, ранее не попадавшие в design.json (паритет Ergono3D)
+      heelLiftMM: +(v.lift || 0).toFixed(2),
+      heelSkiveMedialMM: +(v.hsM || 0).toFixed(2),
+      heelSkiveLateralMM: +(v.hsL || 0).toFixed(2),
+      forefootSkiveMedialMM: +(v.skM || 0).toFixed(2),
+      forefootSkiveLateralMM: +(v.skL || 0).toFixed(2),
+      postingVarusMM: +(v.poV || 0).toFixed(2),
+      postingValgusMM: +(v.poW || 0).toFixed(2),
+      hardnessHint: p.hardness,
+      insoleType: p.type,
+      perforation: p.perf,
+      rulesVersion: 'qrs-1',
+      wedge: wedgeH > 0 ? {
+        medialHeightMM: wedgeH,
+        lengthStartMM: +(len * 0.55).toFixed(1),
+        lengthEndMM: +(len * 0.85).toFixed(1),
+      } : null,
+      cutFrac: tv.cut > 0 ? tv.cut : null,
+    },
+    ruleSet: 'Questionnaire',
+  };
+}
+
+function downloadJson() {
+  const blob = new Blob([JSON.stringify(buildDesign(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'design.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function meshToStl(mesh, side) {
+  while (mesh.length && (!mesh[0] || !mesh[0].length)) mesh.shift();
+  while (mesh.length && (!mesh[mesh.length - 1] || !mesh[mesh.length - 1].length)) mesh.pop();
+  if (!mesh.length) return [];
+  const cleanMesh = [mesh[0]];
+  for (let i = 1; i < mesh.length; i++) {
+    let diff = 0;
+    for (let j = 0; j < Math.min(mesh[i].length, mesh[i - 1].length); j++) {
+      diff += Math.hypot(mesh[i][j].x - mesh[i - 1][j].x, mesh[i][j].y - mesh[i - 1][j].y);
+    }
+    if (diff > 0.01) cleanMesh.push(mesh[i]);
+  }
+  const NU = cleanMesh.length, NV = cleanMesh[0].length;
+  if (NU < 2 || NV < 2) return [];
+  const mir = side === 'L' ? -1 : 1;
+  const P = pt => ({ x: pt.x * mir, y: pt.y, h: pt.h });
+  const G = pt => ({ x: pt.x * mir, y: pt.y, h: 0 });
+  const tris = [];
+  const addTri = (p1, p2, p3) => {
+    const ux = p2.x - p1.x, uy = p2.y - p1.y, uz = p2.h - p1.h;
+    const vx = p3.x - p1.x, vy = p3.y - p1.y, vz = p3.h - p1.h;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * nx + ny * ny + nz * nz < 1e-8) return;
+    tris.push([p1, p2, p3]);
+  };
+  const quad = (p1, p2, p3, p4) => { addTri(p1, p2, p3); addTri(p1, p3, p4); };
+  for (let iu = 0; iu < NU - 1; iu++)
+    for (let iv = 0; iv < NV - 1; iv++) {
+      const a = P(cleanMesh[iu][iv]), b = P(cleanMesh[iu][iv + 1]), c = P(cleanMesh[iu + 1][iv + 1]), d = P(cleanMesh[iu + 1][iv]);
+      quad(a, b, c, d);
+      if (iv === 0) quad(G(a), a, d, G(d));
+      if (iv === NV - 2) quad(G(b), G(c), c, b);
+      if (iu === 0) quad(G(a), G(b), b, a);
+      if (iu === NU - 2) quad(G(d), d, c, G(c));
+      quad(G(a), G(d), G(c), G(b));
+    }
+  if (mir === -1) for (const t of tris) t.reverse();
+  return tris;
+}
+
+function downloadStlSide(side) {
+  const spline = footSpline(toolVals());
+  const mesh = buildMesh(paramsForSide(side), spline, 96, 28);
+  const tris = meshToStl(mesh, side);
+  const buf = new ArrayBuffer(84 + tris.length * 50);
+  const dv = new DataView(buf);
+  dv.setUint32(80, tris.length, true);
+  let o = 84;
+  for (const [a, b, c] of tris) {
+    const ux = b.x - a.x, uy = b.y - a.y, uz = b.h - a.h;
+    const vx = c.x - a.x, vy = c.y - a.y, vz = c.h - a.h;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / nl, true); dv.setFloat32(o + 4, ny / nl, true); dv.setFloat32(o + 8, nz / nl, true); o += 12;
+    for (const pt of [a, b, c]) {
+      dv.setFloat32(o, pt.x, true); dv.setFloat32(o + 4, pt.y, true); dv.setFloat32(o + 8, pt.h, true); o += 12;
+    }
+    dv.setUint16(o, 0, true); o += 2;
+  }
+  const blob = new Blob([buf], { type: 'model/stl' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = side === 'L' ? 'stelka-left.stl' : 'stelka-right.stl';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function downloadBat() {
+  const printer = document.getElementById('printerSel').value;
+  // --printer идёт в CLI (Program.cs принимает slice d o --printer id)
+  const printerArg = printer ? ' --printer ' + printer : '';
+  const bat = [
+    '@echo off',
+    'cd /d "%~dp0"',
+    'if not exist design.json (',
+    '  echo Snachala sohranite design.json v konfigurore.',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    'if not exist InsoleForge.Cli.exe (',
+    '  echo InsoleForge.Cli.exe ne nayden - polozhite bat v papku s programmoy.',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    'echo Naruzka G-code cherez OrcaSlicer...',
+    'InsoleForge.Cli.exe slice design.json gcode' + printerArg,
+    'if errorlevel 1 (',
+    '  echo OSHIBKA: proverte, ustanovlen li OrcaSlicer.',
+    ') else (',
+    '  echo GOTOVO: gcode\\plate_1.gcode',
+    ')',
+    'pause',
+  ].join('\r\n');
+  const blob = new Blob([bat], { type: 'application/x-bat' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'run_slice.bat';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Навигация ─────────────────────────────────────────────────────────
+function go(n) {
+  const cur = [0,1,2,3].findIndex(i => document.getElementById('s'+i).classList.contains('on'));
+  const nxt = n < 0 ? cur + n : n;
+  if (nxt < 0 || nxt > 3) return;
+  if (nxt === 3) {
+    // ре-инициализация только если ответы анкеты изменились с последнего входа
+    const sig = JSON.stringify([state.act, state.sub, state.archType, state.wear, state.met, state.heelP, state.archP, state.back, state.press]);
+    if (sig !== go._sig) { initLR(); fillPins(); go._sig = sig; }
+    render3d();
+  }
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('s'+i).classList.toggle('on', i === nxt);
+  }
+}
+document.getElementById('next0').addEventListener('click', () => go(1));
+document.getElementById('next1').addEventListener('click', () => go(2));
+document.getElementById('next2').addEventListener('click', () => go(3));
+document.getElementById('btnRefresh').addEventListener('click', render3d);
+document.getElementById('btnSave').addEventListener('click', downloadJson);
+['selBase','selCut','footLen','footWid','side','hard','insoleType','perfSel','comf'].forEach(id =>
+  document.getElementById(id).addEventListener('input', render3d));
+
+// размер → длина стопы
+(() => {
+  const sel = document.getElementById('selSize');
+  for (let s = 35; s <= 47; s += 0.5) {
+    const o = document.createElement('option');
+    o.value = s; o.textContent = 'EU ' + s;
+    if (Math.abs(s - euSize(265)) < 0.25) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.addEventListener('change', () => {
+    document.getElementById('footLen').value = sizeToLen(+sel.value);
+    render3d();
+  });
+})();
+
+function tpuRec() {
+  const w = document.getElementById('tpuWeight').value;
+  let hard = w === 'light' ? 'TPU85A' : w === 'heavy' ? 'TPU95A' : 'TPU90A';
+  if (state.act === 'sport') hard = 'TPU95A';
+  if (state.act === 'work') hard = 'TPU90A';
+  tpuRec._h = hard;
+  const cov = document.getElementById('tpuCover').value;
+  const covers = { none: 'без покрытия', eva: 'EVA', poron: 'Poron', leather: 'кожа' };
+  document.getElementById('tpuRec').innerHTML =
+    'Рекомендация: <b>' + hard + '</b>, покрытие — ' + covers[cov] +
+    '. <a href="#" id="tpuApply">применить</a>';
+  document.getElementById('tpuApply').onclick = () => {
+    document.getElementById('hard').value = tpuRec._h;
+  };
+}
+['tpuWeight', 'tpuCover'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', tpuRec);
+});
+if (document.getElementById('tpuWeight')) tpuRec();
+
+const photoInp = document.getElementById('photoInp');
+if (photoInp) photoInp.addEventListener('change', () => {
+  const f = photoInp.files && photoInp.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => measurePhoto(img);
+  img.src = URL.createObjectURL(f);
+});
+function measurePhoto(img) {
+  const cv = document.getElementById('measCv');
+  const out = document.getElementById('measOut');
+  cv.style.display = 'block';
+  const s = Math.min(420 / img.width, 300 / img.height);
+  cv.width = img.width * s;
+  cv.height = img.height * s;
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  scanFoot(ctx, cv, out);
+}
+
+function scanFoot(ctx, cv, out) {
+  const px = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  const dark = i => px[i * 4] < 120 && px[i * 4 + 1] < 120 && px[i * 4 + 2] < 120;
+  // Лист A4 = самый яркий регион: калибруем по его ширине, а не по всему кадру,
+  // и ищем контур только внутри листа (надписи/предметы снаружи не мешают).
+  let sMinX = 1e9, sMaxX = -1e9, sMinY = 1e9, sMaxY = -1e9, bright = 0;
+  for (let y = 0; y < cv.height; y++)
+    for (let x = 0; x < cv.width; x++) {
+      const i = y * cv.width + x;
+      if (px[i * 4] > 200 && px[i * 4 + 1] > 200 && px[i * 4 + 2] > 200) {
+        bright++;
+        if (x < sMinX) sMinX = x;
+        if (x > sMaxX) sMaxX = x;
+        if (y < sMinY) sMinY = y;
+        if (y > sMaxY) sMaxY = y;
+      }
+    }
+  const sheetOk = sMaxX > sMinX && sMaxY > sMinY && bright > cv.width * cv.height * 0.05;
+  const X0 = sheetOk ? sMinX : 0, X1 = sheetOk ? sMaxX : cv.width - 1;
+  const Y0 = sheetOk ? sMinY : 0, Y1 = sheetOk ? sMaxY : cv.height - 1;
+  const sheetW = X1 - X0 + 1, sheetH = Y1 - Y0 + 1;
+  // A4: портрет 210×297 (высота больше ширины), ландшафт — 297 мм по ширине
+  const mmPerPx = (sheetH > sheetW ? 210 : 297) / sheetW;
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (let y = Y0; y <= Y1; y++)
+    for (let x = X0; x <= X1; x++)
+      if (dark(y * cv.width + x)) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+  if (minX > maxX || minY > maxY) {
+    out.innerHTML = 'Контур не найден — снимайте при хорошем освещении.';
+    return;
+  }
+  if (sheetOk) {
+    ctx.strokeStyle = '#b9c6e8';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(X0, Y0, sheetW, sheetH);
+  }
+  ctx.strokeStyle = '#0057ff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+  const lenMM = Math.round((maxY - minY) * mmPerPx);
+  const widMM = Math.round((maxX - minX) * mmPerPx);
+  out.innerHTML = 'Длина <b>' + lenMM + ' мм</b>, ширина <b>' + widMM + ' мм</b> — <a href="#" id="measApply">подставить</a>';
+  document.getElementById('measApply').onclick = () => {
+    document.getElementById('footLen').value = lenMM;
+    document.getElementById('footWid').value = widMM;
+    render3d();
+  };
+}
+drawS0();
+drawS1();
+buildPins();
+initLR();
+fillPins();
+</script>
+</body>
+</html>

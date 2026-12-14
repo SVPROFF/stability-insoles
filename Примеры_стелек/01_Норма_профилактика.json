@@ -1,0 +1,102 @@
+{
+  "foot": {
+    "side": "Right",
+    "lengthMM": 265,
+    "widthMM": 100,
+    "contourControlPoints": [
+      {
+        "x": 0,
+        "y": -2,
+        "length": 2
+      },
+      {
+        "x": -36,
+        "y": 5,
+        "length": 36.345563690772494
+      },
+      {
+        "x": -40,
+        "y": 50,
+        "length": 64.03124237432849
+      },
+      {
+        "x": -38,
+        "y": 100,
+        "length": 106.97663296253066
+      },
+      {
+        "x": -30,
+        "y": 145,
+        "length": 148.07092894960846
+      },
+      {
+        "x": -50,
+        "y": 230,
+        "length": 235.3720459187964
+      },
+      {
+        "x": -28,
+        "y": 260,
+        "length": 261.50334605889844
+      },
+      {
+        "x": 28,
+        "y": 262,
+        "length": 263.4919353604584
+      },
+      {
+        "x": 50,
+        "y": 232,
+        "length": 237.32677893571133
+      },
+      {
+        "x": 40,
+        "y": 185,
+        "length": 189.274932307477
+      },
+      {
+        "x": 28,
+        "y": 130,
+        "length": 132.9812016790343
+      },
+      {
+        "x": 36,
+        "y": 60,
+        "length": 69.9714227381436
+      }
+    ]
+  },
+  "questionnaire": {
+    "activity": "Walking",
+    "pains": [],
+    "footType": "Normal",
+    "hardness": null
+  },
+  "metrics": null,
+  "parameters": {
+    "contourOffsetMM": -1,
+    "baseThicknessMM": 3,
+    "arch": {
+      "heightMM": 5,
+      "startFrac": 0.35,
+      "endFrac": 0.7,
+      "medialOffsetMM": 15
+    },
+    "heelCup": {
+      "depthMM": 6,
+      "rimRadiusMM": 22,
+      "rimSigmaMM": 8
+    },
+    "metPad": {
+      "present": false,
+      "radiusMM": 12,
+      "thicknessMM": 3,
+      "positionFrac": 0.63
+    },
+    "edgeRampMM": 4,
+    "hardnessHint": "TPU90A",
+    "rulesVersion": "qrs-1",
+    "wedge": null
+  },
+  "ruleSet": "Questionnaire"
+}
