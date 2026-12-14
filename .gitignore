@@ -16,3 +16,7 @@ design.json
 
 # Python
 __pycache__/
+
+# Артефакты FreeCAD-генератора
+freecad/stelka.stl
+freecad/stelka.step
