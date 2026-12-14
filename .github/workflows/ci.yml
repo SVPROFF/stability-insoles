@@ -20,8 +20,9 @@ jobs:
       - name: Validate canonical designs
         shell: pwsh
         run: |
-          # эталонные design.json — все *.json вне tests/ (имена папок кириллические)
-          $files = Get-ChildItem -Recurse -Filter *.json | Where-Object { $_.FullName -notmatch '\\tests\\' }
+          # эталонные дизайны: Примеры_стелек/01_*..04_*.json (цифровой префикс,
+          # чтобы не задеть deps.json и прочие манифесты приложения)
+          $files = Get-ChildItem -Recurse -Filter *.json | Where-Object { $_.Name -match '^\d\d_' }
           if (-not $files) { Write-Error 'Примеры не найдены'; exit 1 }
           foreach ($f in $files) {
             Write-Host "== $($f.Name)"
