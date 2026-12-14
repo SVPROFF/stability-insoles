@@ -79,6 +79,9 @@ def canonical_names():
 
 
 def main():
+    # кириллические имена на консолях с non-UTF8 кодировкой (Windows runners)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if "--record" in sys.argv:
         goldens = {}
         for name in canonical_names():

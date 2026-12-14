@@ -32,4 +32,6 @@ jobs:
 
       - name: Golden STL volumes (CLI oracle)
         shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
         run: python tests/stl_volume.py
