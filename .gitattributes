@@ -1,0 +1,18 @@
+# Git-атрибуты: корректные EOL и бинарные типы
+* text=auto
+
+*.bat text eol=crlf
+*.py text
+*.html text
+*.md text
+*.json text
+*.yml text
+
+# Бинарные и генерируемые форматы — без diff-шума
+*.vbs -text
+*.png -text
+*.stl -text
+*.gcode -text
+*.dll -text
+*.exe -text
+*.pdb -text

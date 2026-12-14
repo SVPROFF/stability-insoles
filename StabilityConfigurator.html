@@ -531,7 +531,7 @@ function initLR() {
 const LABELS = {
   skM: ['Варусный клин', 'mm'], skL: ['Вальгусный клин', 'mm'],
   arch: ['Высота свода', 'mm'], as: ['Длина свода', '%'],
-  erM: ['Мед. бортик', 'mm'], erL: ['Лат. бортик', 'mm'],
+  erM: ['Мед. скос края', 'mm'], erL: ['Лат. скос края', 'mm'],
   heel: ['Глубина чашки', 'mm'], lift: ['Подъём пятки', 'mm'],
   poV: ['Варусный клин', 'mm'], poW: ['Вальгусный клин', 'mm'],
   hsL: ['Лат. скос пятки', 'mm'], hsM: ['Мед. скос пятки', 'mm'],
@@ -549,8 +549,10 @@ function comfHard(h) {
 function paramsForSide(side) {
   const v = lr[side];
   const act = activityEnum();
+  const sb = document.getElementById('selBase');
+  const dims = footDims();
   return {
-    base: +document.getElementById('selBase').value,
+    base: sb ? +sb.value : 3,
     arch: v.arch, heel: v.heel,
     as: Math.min((v.as ?? 35) / 100, 0.55), ae: Math.min((v.as ?? 35) / 100 + 0.35, 0.9),
     po: (v.poV || 0) + (v.poW || 0) + (v.lift || 0) * 0.5 + (v.hsM || 0) - (v.hsL || 0),
@@ -558,8 +560,8 @@ function paramsForSide(side) {
     erM: v.erM || 0, erL: v.erL || 0,
     metPad: v.met !== 'N',
     metT: v.met === '20' ? 2.5 : 3.0,
-    len: +document.getElementById('footLen').value || 265,
-    wid: +document.getElementById('footWid').value || 100,
+    len: dims.len,
+    wid: dims.wid,
     hardness: comfHard(document.getElementById('hard').value || HARD[act]),
     type: document.getElementById('insoleType') ? document.getElementById('insoleType').value : 'full',
     perf: document.getElementById('perfSel') ? document.getElementById('perfSel').value : 'none',
@@ -579,10 +581,18 @@ const CONTROLS = [
   [51, 218], [48, 195], [44, 170], [40, 145], [37, 115], [35, 85],
   [33, 60], [30, 38], [22, 20], [12, 8]
 ];
+// Размеры стопы из формы с защитой от ручного ввода вне диапазона
+function footDims() {
+  const clamp = (v, lo, hi, dflt) => { v = +v; return isFinite(v) ? Math.min(Math.max(v, lo), hi) : dflt; };
+  return {
+    len: clamp(document.getElementById('footLen').value, 150, 340, 265),
+    wid: clamp(document.getElementById('footWid').value, 60, 140, 100),
+  };
+}
+
 // Базовый контур 265x100 мм -> сплайн под реальные len/wid стопы + инструмент «масштаб/расширение».
 function footSpline(tv) {
-  const len = +document.getElementById('footLen').value || 265;
-  const wid = +document.getElementById('footWid').value || 100;
+  const { len, wid } = footDims();
   const ky = len / 265, kx = wid / 100;
   // «Расширение» — симметрично: медианный край наружу -widen/2, латеральный +widen/2
   const raw = catmull(CONTROLS.map(([x, y]) => [x * kx * tv.scale + (x < 0 ? -tv.widen : tv.widen) / 2, y * ky * tv.scale]));
@@ -905,7 +915,7 @@ function buildDesign() {
   if (state.met === 'yes') pains.push('Metatarsal');
   if (state.heelP === 'yes') pains.push('Heel');
   if (state.archP === 'yes') pains.push('Arch');
-  // клин = суммарная медиальная высота, которую реально рисует превью (po/sk), а не сумма модулей
+  // клин: медиальная высота = |po|+|sk| — CLI/FreeCAD применяют её как синус-шторку по своду
   const wedgeH = +(Math.abs(p.po) + Math.abs(p.sk)).toFixed(2);
   return {
     foot: { side: document.getElementById('side').value, lengthMM: len, widthMM: wid, contourControlPoints: controls },
@@ -916,6 +926,7 @@ function buildDesign() {
       hardness: comfHard(document.getElementById('hard').value || HARD[activityEnum()]),
     },
     metrics: null,
+    schemaVersion: 1,
     parameters: {
       contourOffsetMM: -+document.getElementById('selCut').value,
       baseThicknessMM: p.base,
@@ -936,8 +947,7 @@ function buildDesign() {
       hardnessHint: p.hardness,
       insoleType: p.type,
       perforation: p.perf,
-      rulesVersion: 'qrs-1',
-      wedge: wedgeH > 0 ? {
+      rulesVersion: 'qrs-1',      wedge: wedgeH > 0 ? {
         medialHeightMM: wedgeH,
         lengthStartMM: +(len * 0.55).toFixed(1),
         lengthEndMM: +(len * 0.85).toFixed(1),

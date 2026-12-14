@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  geometry:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 (InsoleForge.Cli)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Validate canonical designs
+        shell: pwsh
+        run: |
+          # эталонные design.json — все *.json вне tests/ (имена папок кириллические)
+          $files = Get-ChildItem -Recurse -Filter *.json | Where-Object { $_.FullName -notmatch '\\tests\\' }
+          if (-not $files) { Write-Error 'Примеры не найдены'; exit 1 }
+          foreach ($f in $files) {
+            Write-Host "== $($f.Name)"
+            & .\InsoleForge.Cli.exe validate $f.FullName
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Golden STL volumes (CLI oracle)
+        shell: pwsh
+        run: python tests/stl_volume.py
